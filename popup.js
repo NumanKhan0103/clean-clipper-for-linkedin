@@ -75,7 +75,7 @@
     $("customPrefix").value = prefs.customPrefix;
     $("batchEnabled").checked = !!prefs.batchEnabled;
     $("queueWithComments").checked = !!prefs.queueWithComments;
-    $("hidePromoted").checked = !!prefs.hidePromoted;
+    $("hideAds").checked = !!prefs.hideAds;
     for (const seg of document.querySelectorAll(".seg")) setSeg(seg, prefs[seg.dataset.pref]);
     refreshHelp();
     renderQueue();
@@ -100,7 +100,7 @@
       customPrefix: $("customPrefix").value.trim(),
       batchEnabled: $("batchEnabled").checked,
       queueWithComments: $("queueWithComments").checked,
-      hidePromoted: $("hidePromoted").checked
+      hideAds: $("hideAds").checked
     };
     refreshHelp();
     renderQueue();
@@ -113,7 +113,7 @@
     saveTimer = setTimeout(save, 300);
   };
   for (const id of ["minWords", "noiseWords", "customPrefix"]) $(id).addEventListener("input", saveSoon);
-  for (const id of ["prefixMode", "batchEnabled", "queueWithComments", "hidePromoted"]) $(id).addEventListener("change", save);
+  for (const id of ["prefixMode", "batchEnabled", "queueWithComments", "hideAds"]) $(id).addEventListener("change", save);
 
   // Segmented controls: data-pref names the setting, data-number stores a number.
   for (const seg of document.querySelectorAll(".seg")) {
@@ -158,7 +158,7 @@
   const renderPreview = () => {
     const text = FMT.render([SAMPLE], prefs, HOOKS);
     $("preview").textContent = text;
-    $("previewTokens").textContent = `· ~${FMT.fmtTokens(tokens(text))} tokens (sample)`;
+    $("previewTokens").textContent = ""; // Numan: no token cost shown, only savings
   };
 
   /* ---------- Queue ---------- */
@@ -166,12 +166,10 @@
     const n = queue.length;
     const max = prefs.maxQueue;
     const perItem = { ...prefs, prefixMode: "custom", customPrefix: "" }; // size of a post without the prompt
-    const all = n ? FMT.render(queue, prefs, HOOKS) : "";
 
     $("tabBadge").textContent = n;
     $("queueCount").textContent = `${n} / ${max} post${max === 1 ? "" : "s"}`;
-    $("queueTokens").textContent = `~${FMT.fmtTokens(tokens(all))} tokens to paste`;
-    $("queueTokens").title = "Size of what you paste into the AI, prompt pack included (about 4 characters per token). The AI's reply uses extra tokens on top of this.";
+    // Numan: the top-right number is now tokens SAVED (set below), not what the paste costs.
     $("meter").style.width = `${Math.min(100, (n / max) * 100)}%`;
     // Numan: tokens saved = raw copy size minus our output size, measured when each post was
     // queued. Older queue entries have no raw size, so they are skipped.
@@ -182,8 +180,10 @@
       mine += tokens(FMT.render([d], perItem, HOOKS));
     }
     const savedTok = Math.max(0, raw - mine);
+    $("queueTokens").textContent = savedTok ? `saved ~${FMT.fmtTokens(savedTok)} tokens` : "";
+    $("queueTokens").style.cssText = savedTok ? "color:var(--accent);font-weight:600" : "";
     $("queueNote").textContent = savedTok
-      ? `Saved ~${FMT.fmtTokens(savedTok)} tokens (${Math.round((savedTok / raw) * 100)}%) vs copying the raw posts.`
+      ? `That is ${Math.round((savedTok / raw) * 100)}% smaller than copying the raw posts.`
       : n >= max ? "Queue is full: copy or clear to add more." : "Queue posts while you scroll, then copy them all in one paste.";
     $("queueNote").style.color = savedTok ? "var(--accent)" : "";
     $("queueNote").style.fontWeight = savedTok ? "600" : "";
@@ -216,9 +216,8 @@
       };
       if (d.withComments) chip(`${d.loaded}/${d.total} comments loaded · ${d.keptTotal ?? d.kept.length} kept`);
       else chip(d.total ? `post only · ${d.total} comment${d.total === 1 ? "" : "s"} not loaded` : "post only", !!d.total);
-      chip(`~${FMT.fmtTokens(tokens(FMT.render([d], perItem, HOOKS)))} tokens`).title = "Estimated AI tokens this post will use when pasted (~4 characters each)";
       if (!d.link) chip("no link", true).title = "LinkedIn didn't expose this post's link. Re-queue it from the feed to retry.";
-      if (d.rawTokens) { const s = d.rawTokens - tokens(FMT.render([d], perItem, HOOKS)); if (s > 0) chip(`saved ~${FMT.fmtTokens(s)}`); }
+      if (d.rawTokens) { const s = d.rawTokens - tokens(FMT.render([d], perItem, HOOKS)); if (s > 0) chip(`saved ~${FMT.fmtTokens(s)}`).title = "Estimated tokens saved vs copying this post raw"; }
 
       if (d.link) {
         const a = document.createElement("a");
@@ -247,7 +246,7 @@
     try {
       const text = FMT.render(queue, prefs, HOOKS);
       await navigator.clipboard.writeText(text);
-      say(`Copied ${queue.length} post${queue.length === 1 ? "" : "s"} · ~${FMT.fmtTokens(tokens(text))} tokens ✓`);
+      say(`Copied ${queue.length} post${queue.length === 1 ? "" : "s"} ✓`);
     } catch {
       say("Copy failed");
     }

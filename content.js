@@ -473,9 +473,9 @@
   const output = (items) => FMT.render(items, prefs, HOOKS);
   // "Copied ✓ · ~1.2k tokens": lets you gauge how much context you're about to paste.
   const copiedLabel = (text, d) => {
-    const n = FMT.estimateTokens(text);
     const saved = d?.rawTokens ? Math.max(0, d.rawTokens - FMT.estimateTokens(FMT.render([d], { ...prefs, prefixMode: "custom", customPrefix: "" }, HOOKS))) : 0;
-    return `Copied ✓ · ~${FMT.fmtTokens(n)} tok${saved ? ` · saved ~${FMT.fmtTokens(saved)}` : ""}`;
+    // Numan: show only what was saved, never the cost.
+    return saved ? `Copied ✓ · saved ~${FMT.fmtTokens(saved)} tokens` : "Copied ✓";
   };
 
   /* ---------- Clipboard + UI ---------- */
@@ -701,7 +701,7 @@
   };
 
   const refreshPost = (post) => {
-    if (prefs.hidePromoted && isPromoted(post)) {
+    if (prefs.hideAds && isPromoted(post)) {
       post._clipperBar?.remove();
       post._clipperBar = null;
       return;

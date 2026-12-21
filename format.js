@@ -14,7 +14,8 @@
     customPrefix: "",
     batchEnabled: false,
     maxQueue: 5, // how many posts the batch queue may hold (5 / 10 / 15)
-    hidePromoted: true, // don't inject buttons on "Promoted" ad posts
+    // Numan: renamed from "hidePromoted" so an old saved "off" value doesn't carry over. Ads are hidden by default.
+    hideAds: true, // don't inject buttons on "Promoted" ad posts
     queueWithComments: true, // "+ Queue" opens the thread and captures filtered comments too
     commentTarget: 30 // roughly how many comments to load per post (30 / 50 / 100)
   };

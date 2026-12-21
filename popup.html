@@ -199,7 +199,7 @@
         </details>
         <details style="margin-top:8px">
           <summary>What are tokens?</summary>
-          <p class="help" style="margin-top:6px">Tokens are the chunks of text an AI reads and bills by, roughly <b>¾ of a word</b> (about 4 characters). The numbers in this extension are <b>estimates of what you paste</b> (your prompt pack + posts + comments): <b>~1,000 tokens ≈ 750 words</b>. The AI's answer then uses extra tokens on top, usually a few hundred for a couple of comments, so “~179 tokens” means about 179 going in, not the total for the whole exchange. “Saved” compares the filtered paste with a plain select-all copy of the same post and its loaded comments; it is not compared with screenshots, whose cost depends on the AI model and image size. Most chats hold 100k+ tokens, so a few thousand is small, but very long pastes can make the AI lose focus.</p>
+          <p class="help" style="margin-top:6px">Tokens are the chunks of text an AI reads and bills by, roughly <b>¾ of a word</b>. “Saved” is how many fewer tokens you send compared with copying the same post and its comments raw (select all + copy). It is an estimate (about 4 characters per token), and it is not compared with screenshots, whose cost depends on the AI model and image size.</p>
         </details>
       </div>
 
@@ -214,7 +214,7 @@
           <span><b>Include filtered comments when queuing</b><span class="help">Opens the thread, loads comments and folds noise into one line, so queued posts never say “not loaded”. The thread stays open on the page. Slightly slower.</span></span>
         </label>
         <label class="toggle" style="margin-top:10px">
-          <input id="hidePromoted" type="checkbox"><span class="track"></span>
+          <input id="hideAds" type="checkbox"><span class="track"></span>
           <span><b>Hide buttons on Promoted ads</b><span class="help">Skips posts labelled “Promoted” so ads don't get clipper buttons.</span></span>
         </label>
         <div class="field">
