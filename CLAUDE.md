@@ -1,77 +1,51 @@
-# CLAUDE.md: project guide
+# Clean Clipper for LinkedIn & AI
 
-Read this first. It explains what the project is, how it is built, why, and how we work on it.
+Manifest V3 Chrome extension that extracts LinkedIn posts and compresses comment threads locally into Markdown or Plain Text for AI workflows.
 
-## What this is
-**Clean Clipper for LinkedIn & AI** is a free, open-source Chrome extension (Manifest V3). On linkedin.com it adds a small button strip above each post. One click copies the post, plus a filtered version of its comments, as short text to paste into Claude, ChatGPT, Gemini or any AI chat. It saves tokens by folding "Congrats!"-type comments into one line.
-
-Goals: test for about 10 days, then open-source on GitHub and publish on the Chrome Web Store. It must stay store-compliant (no remote code, minimal permissions, honest claims, no LinkedIn/Anthropic branding).
-
-## Stack and why
-| Choice | Why |
-|---|---|
-| Vanilla JS, HTML, CSS | Zero dependencies and no build step. Easy to audit for the store and for open source. |
-| Manifest V3 | Required by the Chrome Web Store. |
-| Permissions: `clipboardWrite`, `storage` | The only two needed. Host access is `https://www.linkedin.com/*` only. |
-| No service worker, no server | Nothing to host, nothing to collect. Privacy story: "no data leaves your browser". |
-| `chrome.storage.sync` for settings | Preferences follow the user across devices. |
-| `chrome.storage.local` for the queue | Queued posts can be large; it survives feed refreshes. |
-
-## Files
-| File | What it does |
-|---|---|
-| `manifest.json` | MV3 manifest. Load order of content scripts: `selectors.js`, `hooks.js`, `format.js`, `content.js` (shared globals in one isolated world). |
-| `selectors.js` | **Every LinkedIn selector and text pattern**, as ordered fallback lists. The only file to edit when LinkedIn changes its DOM. |
-| `hooks.js` | Prompt packs (first one is the default) and the default noise words. |
-| `format.js` | Defaults (`DEFAULTS`), token estimate, and `render()` which turns captured data into Markdown or plain text. Used by both the page and the popup. |
-| `content.js` | Runs on LinkedIn. Reads preferences, finds posts, builds the button strip, extracts post and comments, filters noise, runs the batch queue, debounced `MutationObserver`. |
-| `hook.js` | Runs in the page's own JS world (`MAIN`) to catch the URL LinkedIn writes when you use "Copy link to post". Forwards it with a DOM event. |
-| `popup.html` / `popup.js` | Toolbar popup: Queue tab and Settings tab. |
-| `icons/` | 16, 48, 128 px icons. **Currently placeholders.** |
-| `README.md`, `PRIVACY.md`, `STORE_LISTING.md` | Public docs (SEO/AEO/GEO). Not shipped in the store zip. |
-| `CLAUDE.md`, `BACKLOG.md` | This guide and the progress tracker. Not shipped. |
-
-## How it works
-1. `content.js` scans for posts (`SELECTORS.post`) and inserts a strip as the first child of each post. A debounced observer (250 ms) handles scrolling.
-2. **Capture:** `capturePost()` returns plain data (author, headline, time, link, stats, text, comments, buckets, `rawTokens`). Nothing is rendered to text there.
-3. **Comments:** the thread is opened, "more comments" is clicked until the target (about 30/50/100) is reached, then comments are split into generic (bucketed and counted) and meaningful (max 25, 300 chars each, author replies labelled).
-4. **Render:** `FMT.render(items, prefs, HOOKS)` adds the prompt pack and builds the text. The popup uses the same function for "Copy all".
-5. **Queue:** `+ Queue` stores captured data in `chrome.storage.local` (size 5/10/15, duplicates rejected by link). The popup shows and copies it.
-6. **Tokens saved:** `rawTokens` is the size of a plain select-all copy; saved = raw minus our output (estimate, about 4 chars per token). We never compare against screenshots (cost depends on model and image size) and never show the paste cost.
-
-## Preferences (`chrome.storage.sync`)
-`minWords` (5), `noiseWords` (null = hooks.js defaults), `format` (markdown | plain), `prefixMode` (default "comments"; "custom" with empty text = no prompt), `customPrefix`, `batchEnabled`, `queueWithComments` (true), `maxQueue` (5, allowed 5/10/15), `commentTarget` (30), `hideAds` (true).
-
-## Hard-won facts about LinkedIn (checked on the live site)
-- Class names are hashed. Prefer `aria-label`, `data-*`, `componentkey`, roles.
-- The feed has **no permalink hrefs**, and only some posts carry their ID in the markup. Most links come from LinkedIn's own ⋯ menu "Copy link to post" (`hook.js` catches it; `writeText("https://lnkd.in/p/…")`). It takes about 1 to 2.5 s, so we wait up to 3 s and retry 3 times.
-- The Comment button **does not close** an open thread. We do not try to collapse it.
-- "See more comments" is a `div`/`p`, not a button. Find it by text (use cheap `textContent` checks; calling `innerText` on every element freezes the page).
-- The comment count includes nested replies, so "loaded" can be below "total".
-- "Promoted" label can render slightly late, so we check up to 5 times.
-- `data:` URLs are not allowed in the browser tool; use an https page for scratch paste tests.
+## Architecture & Files
+- `manifest.json`: MV3 config (`v1.1.0`), permissions `clipboardWrite` and `storage`, host `https://www.linkedin.com/*`, no background service worker.
+- `selectors.js`, `hooks.js`, `format.js`, `content.js`, `hook.js`: Feed injection, extraction, comment folding, prompt packs, and formatting.
+  - `selectors.js`: every LinkedIn selector and text pattern (the only file to edit when LinkedIn changes its DOM).
+  - `hooks.js` (plural): prompt packs and default noise words. Data only.
+  - `hook.js` (singular): tiny script in the page's own JS world that catches the URL LinkedIn writes for "Copy link to post". Unrelated to `hooks.js`.
+  - `format.js`: defaults, token estimate, Markdown / Plain Text rendering (used by the page and the popup).
+  - `content.js`: buttons, extraction, comment filtering, batch queue.
+- Popup UI: Queue and Settings tabs, dark mode, live preview, single scrollbar per tab.
+- Docs: `README.md`, `PRIVACY.md`, `STORE_LISTING.md`, `BACKLOG.md`.
 
 ## Conventions
-- **No dependencies, no build step, no remote code.** Keep it that way.
-- Keep working selectors. Add new ones to the front of the list in `selectors.js`; keep old ones as fallbacks.
-- **Comments in code:** plain, simple English, 2 to 3 lines max, written where something changed. Prefix with `Numan:` when documenting a change we made together. Do not tag every file.
-- Popup layout: the page never scrolls (`overflow: clip`); only the Queue list or the Settings pane scrolls. Hidden checkboxes live inside their label.
-- Docs tone: factual, no hype, no invented numbers.
-- **Git:** commits are under the user's own git identity. **No Claude co-author trailer.** Split big work into 3 to 4 focused commits. Don't push unless asked.
+- Keep changes minimal and zero-dependency.
+- Add short `Numan:` comments at non-obvious edits.
+- Git commits: no co-author lines.
+- Token savings: compare against raw copy only (never invent screenshot percentages).
 
-## How to test
+## Current Status & Blockers
+- Tested live: single post copy, `Copy post + 9` (loaded 5, folded 2), `+ Queue` (opened & loaded 24/30), duplicate rejection, link menu fallback (6/6), popup light/dark.
+- Unconfirmed/needs testing: ad button suppression after reload, Markdown output, queues of 10 and 15, "no link" after retry fix, real-browser popup polish.
+- Release blockers: real `16/48/128` icons, `LICENSE` (MIT), screenshots + README GIF, final version decision, public `PRIVACY.md` URL, GitHub push + repo topics/description, Chrome Web Store submission.
+
+## Known Limits
+- LinkedIn's comment button does not auto-close threads.
+- Loaded count can be lower than total due to nested replies.
+- Post-only copy often shows no "saved" figure.
+- Link fallback via menu takes ~1–2.5s and can fail on edge post types.
+- Queue clearing currently lives in the popup.
+
+## Reference (kept from the earlier guide)
+
+### Hard-won facts about LinkedIn (checked on the live site)
+- Class names are hashed. Prefer `aria-label`, `data-*`, `componentkey`, roles.
+- The feed has no permalink hrefs, and only some posts carry their ID in the markup. Most links come from the ⋯ menu "Copy link to post" (`hook.js` catches `writeText("https://lnkd.in/p/…")`). It takes about 1 to 2.5 s, so we wait up to 3 s and retry 3 times.
+- "See more comments" is a `div`/`p`, not a button. Find it by text with cheap `textContent` checks; calling `innerText` on every element freezes the page.
+- The "Promoted" label can render slightly late, so we check up to 5 times.
+- Preferences: `minWords`, `noiseWords`, `format`, `prefixMode`, `customPrefix`, `batchEnabled`, `queueWithComments`, `maxQueue` (5/10/15), `commentTarget`, `hideAds` (default on). Settings live in `chrome.storage.sync`, the queue in `chrome.storage.local`.
+
+### How to test
 1. Reload the extension on `chrome://extensions`, then hard-refresh LinkedIn.
-2. In Chrome (browser tools): check the strip, click Copy post / Copy post + N comments / + Queue, and watch the button labels.
-3. To read what was copied: open an https page (for example example.com), add a textarea with JS, press Ctrl+V, read its value.
-4. Popup layout: render `popup.html` headlessly with stubbed `chrome.storage` and look at the screenshots (light and dark).
-5. The popup itself cannot be opened by the browser tool; ask the user to open it, or use the headless render.
-6. After queue tests, the user clears the queue in the popup (extension storage is not reachable from page scripts).
+2. With browser tools: check the strip, click Copy post / Copy post + N comments / + Queue, and watch the button labels.
+3. To read what was copied: open an https page (for example example.com), add a textarea with JS, press Ctrl+V, read its value (`data:` URLs are not allowed).
+4. Popup layout: render `popup.html` headlessly with stubbed `chrome.storage` and look at the screenshots.
+5. The popup can't be opened by the browser tool, and the queue can only be cleared from the popup.
 
-## Packaging (Chrome Web Store zip)
-`manifest.json` at the zip root. Include: `manifest.json`, `selectors.js`, `hooks.js`, `format.js`, `content.js`, `hook.js`, `popup.html`, `popup.js`, `icons/icon16.png`, `icons/icon48.png`, `icons/icon128.png`. Exclude: all docs, `.git`, `.gitignore`, `LICENSE`, `icons/README.md`. The PowerShell command is in `README.md`.
-
-## Open decisions
-- Version: manifest is `1.1.0` (it was `1.2.0` before the rebrand). Confirm what to publish.
-- Author name in code comments is "Numan"; change if you prefer another name before going public.
-
-See `BACKLOG.md` for what is done and what is next.
+### Packaging
+`manifest.json` at the zip root. Include `manifest.json`, `selectors.js`, `hooks.js`, `format.js`, `content.js`, `hook.js`, `popup.html`, `popup.js`, `icons/icon16.png`, `icons/icon48.png`, `icons/icon128.png`. Exclude all docs, `.git`, `.gitignore`, `LICENSE`, `icons/README.md`. The PowerShell command is in `README.md`.

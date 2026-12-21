@@ -1,21 +1,21 @@
-# OS / editor
+# OS & editor artifacts
 .DS_Store
 Thumbs.db
-desktop.ini
 .vscode/
 .idea/
 *.swp
-*~
 
-# Local tooling
-.claude/
-node_modules/
-*.log
-*.tmp
-tmp/
-
-# Build output / packaged extension
+# Build / release zips & local scratch
 *.zip
-*.crx
-*.pem
 dist/
+coverage/
+tmp/
+*.log
+
+# Keep local test fixtures out of releases if added later
+fixtures/
+
+# Never commit these (Claude Code local settings, extension signing keys, packed builds)
+.claude/
+*.pem
+*.crx
