@@ -1,6 +1,6 @@
 /*
  * content.js: runs on linkedin.com (isolated world). Load order is set in manifest.json:
- *   selectors.js -> prompts.js -> format.js -> content.js   (they share globals)
+ *   selectors.js -> prompts.js -> focus-presets.js -> format.js -> content.js   (they share globals)
  *
  * Sections below:
  *   Preferences      chrome.storage.sync, defaults from format.js; noise regex rebuilt on change
@@ -9,6 +9,7 @@
  *   Capture          turns a post into plain data; format.js renders it as Markdown / plain text
  *   UI               3 buttons per post (Copy post, Copy post + N comments, + Queue)
  *   Batch queue      chrome.storage.local, so queued posts survive feed refreshes
+ *   Focus filter     roles + tech keywords (focus-presets.js) -> badge / highlight / dim / collapse, chrome.storage.local
  *   Observer         debounced MutationObserver that adds buttons to newly loaded posts
  */
 (() => {
@@ -75,8 +76,88 @@
         queueCount = (changes.queue.newValue || []).length;
         refreshUi();
       }
+      // Numan: Focus filter edits in the popup repaint visible posts right away.
+      if (area === "local" && changes.focus) setFocus(changes.focus.newValue);
     });
   } catch {}
+
+  /* ---------- Focus filter (chrome.storage.local "focus"; data in focus-presets.js) ---------- */
+  const FOCUS = globalThis.CLIPPER_FOCUS; // optional: if missing, the filter simply stays off
+  let focus = null; // compiled matcher, or null when off / not configured
+  let focusVersion = 0; // bumped on every config change so cached post results are recomputed
+
+  /* focus-matcher:start (pure logic, no DOM) */
+  // One regex for a keyword list. Whole-word via lookarounds, so "go" skips "good" and "c" skips "cat",
+  // while symbols inside keywords ("ci/cd", "node.js") still work. Returns text -> {kws, labels}.
+  const makeFinder = (items) => {
+    const owner = new Map(); // keyword -> label of the group/tech/role it came from (first wins)
+    for (const it of items) {
+      for (const raw of it.kws || []) {
+        const k = String(raw).trim().toLowerCase().replace(/\s+/g, " ");
+        if (k && !owner.has(k)) owner.set(k, it.label);
+      }
+    }
+    if (!owner.size) return null;
+    const alt = [...owner.keys()].sort((a, b) => b.length - a.length).map((k) => esc(k).replace(/ /g, "\\s+")).join("|");
+    const re = new RegExp("(?<![\\p{L}\\p{N}_])(?:" + alt + ")(?![\\p{L}\\p{N}_])", "giu");
+    return (text) => {
+      const kws = [];
+      const labels = [];
+      for (const m of text.matchAll(re)) {
+        const k = m[0].toLowerCase().replace(/\s+/g, " ");
+        if (kws.includes(k)) continue;
+        kws.push(k);
+        const l = owner.get(k);
+        if (l && !labels.includes(l)) labels.push(l);
+      }
+      return { kws, labels };
+    };
+  };
+
+  // Turns the saved config into finders. A selected group expands to all its children's keywords;
+  // a selected child contributes only its own.
+  const compileFocus = (cfg, F) => {
+    const mode = F.modes.includes(cfg.mode) ? cfg.mode : "off";
+    const techSet = new Set(cfg.tech || []);
+    const roleSet = new Set(cfg.roles || []);
+    const entries = [];
+    const mods = [];
+    for (const g of F.groups) {
+      if (techSet.has(g.id)) entries.push({ label: g.label, kws: [...(g.keywords || []), ...g.children.flatMap((c) => c.keywords)] });
+      else for (const c of g.children) if (techSet.has(c.id)) entries.push({ label: c.label, kws: c.keywords });
+    }
+    for (const t of cfg.customTech || []) if (techSet.has(t.id)) entries.push({ label: t.label, kws: t.keywords });
+    for (const r of F.roles) if (roleSet.has(r.id) && r.keywords?.length) (r.modifier ? mods : entries).push({ label: r.label, kws: r.keywords });
+    for (const r of cfg.customRoles || []) if (roleSet.has(r.id)) entries.push({ label: r.label, kws: r.keywords });
+    const skip = (cfg.skip || []).map((w) => String(w).trim().toLowerCase()).filter(Boolean);
+    return { mode, tech: makeFinder(entries), mod: makeFinder(mods), skip: makeFinder([{ label: "skip", kws: skip }]) };
+  };
+
+  // -> { state: "match" | "off" | "neutral", labels, kws, why }
+  const evalFocus = (f, text) => {
+    const bad = f.skip?.(text);
+    if (bad?.kws.length) return { state: "off", why: "skip: " + bad.kws[0] };
+    if (!f.tech && !f.mod) return { state: "neutral" }; // nothing selected: no judgement
+    const t = f.tech?.(text) || { kws: [], labels: [] };
+    const m = f.mod?.(text) || { kws: [], labels: [] };
+    // A role modifier (Intern / Junior) must match, and so must the tech stack when one is selected.
+    const ok = f.mod ? m.kws.length > 0 && (!f.tech || t.kws.length > 0) : t.kws.length > 0;
+    if (!ok) return { state: "off", why: "no match" };
+    return { state: "match", labels: [...m.labels, ...t.labels], kws: [...m.kws, ...t.kws] };
+  };
+  /* focus-matcher:end */
+
+  const setFocus = (stored) => {
+    const cfg = { ...(FOCUS?.defaults || {}), ...(stored || {}) };
+    focus = FOCUS ? compileFocus(cfg, FOCUS) : null;
+    focusVersion++;
+    scan();
+  };
+  const loadFocus = () => {
+    const local = store("local");
+    if (!local || !FOCUS) return;
+    local.get({ focus: FOCUS.defaults }, (r) => setFocus(r.focus));
+  };
 
   /* ---------- Low-value comment detection ---------- */
   // Buckets for low-value comments (first match wins).
@@ -112,7 +193,7 @@
   /* ---------- Helpers ---------- */
   const clean = (s) => (s || "").replace(/\s+/g, " ").trim();
   const lines = (el) => (el?.innerText || "").split("\n").map(clean).filter(Boolean);
-  const BAR_RE = /^(copy post|copy content|copy \+ comments|\+ queue|queued|no comments|opening comments|loading|fetching link|copied|failed)/i;
+  const BAR_RE = /^(copy post|copy content|copy \+ comments|\+ queue|queued|no comments|opening comments|loading|fetching link|copied|failed|focus:|off-target)/i;
   const cleanName = (s) =>
     clean(
       (s || "")
@@ -700,13 +781,130 @@
     return !!post._promoted;
   };
 
+  /* ---------- Focus filter: paint a post (badge, highlight, dim, collapse) ---------- */
+  const COLLAPSE_CLASS = "clipper-collapsed";
+  const GREEN = "#1a7f37";
+  const RED = "#c62828";
+
+  const showChildren = (post) => {
+    for (const ch of post.children) {
+      if (ch.dataset.clipperHid !== "1") continue;
+      ch.style.display = ch.dataset.clipperDisp || "";
+      delete ch.dataset.clipperHid;
+      delete ch.dataset.clipperDisp;
+    }
+  };
+
+  // Numan: collapse hides the post's own children with display:none instead of removing the node,
+  // so LinkedIn's virtual scrolling keeps working. Re-run on every scan: React may re-render children.
+  const hideChildren = (post, keep) => {
+    for (const ch of post.children) {
+      if (ch === keep) continue;
+      if (ch.dataset.clipperHid !== "1") {
+        ch.dataset.clipperHid = "1";
+        ch.dataset.clipperDisp = ch.style.display;
+      }
+      if (ch.style.display !== "none") ch.style.setProperty("display", "none", "important");
+    }
+  };
+
+  const ensureCollapseBar = (post, bar, apply) => {
+    let ph = post._focusPh;
+    if (!ph || !ph.isConnected) {
+      ph = document.createElement("div");
+      ph.className = COLLAPSE_CLASS;
+      ph.style.cssText = "display:flex;align-items:center;gap:8px;padding:6px 12px;font:600 11px/1.3 -apple-system,system-ui,sans-serif;background:rgba(128,128,128,.12);";
+      const txt = document.createElement("span");
+      const btn = makeBtn();
+      btn.style.cssText = "border:0;background:none;color:#0a66c2;font:inherit;cursor:pointer;padding:0;";
+      btn.addEventListener("click", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        post._focusShown = !post._focusShown;
+        post._focusSig = null;
+        apply();
+      });
+      ph.append(txt, btn);
+      ph._txt = txt;
+      ph._btn = btn;
+      post.insertBefore(ph, post.firstChild);
+      post._focusPh = ph;
+    }
+    ph._txt.textContent = post._focusShown ? "Off-target post shown ·" : "Off-target post hidden ·";
+    ph._btn.textContent = post._focusShown ? "Hide" : "Show";
+    return ph;
+  };
+
+  const clearFocus = (post) => {
+    if (!post._focusSig && !post._focusPh) return;
+    post._focusSig = null;
+    post.style.boxShadow = "";
+    post.style.opacity = "";
+    showChildren(post);
+    post._focusPh?.remove();
+    post._focusPh = null;
+    const el = post._clipperBar?._focusEl;
+    if (el) el.style.display = "none";
+  };
+
+  const applyFocus = (post, bar) => {
+    const res = post._focusRes;
+    const mode = focus.mode;
+    const judged = res.state !== "neutral";
+    const off = res.state === "off";
+    const collapsed = mode === "collapse" && off && !post._focusShown;
+
+    const badge = bar._focusEl?.isConnected ? bar._focusEl : (bar._focusEl = bar.appendChild(document.createElement("span")));
+    const sig = [focusVersion, mode, res.state, post._focusShown ? 1 : 0].join("|");
+    if (post._focusSig !== sig || !badge.style.cssText) {
+      post._focusSig = sig;
+      const color = off ? RED : GREEN;
+      badge.style.cssText = judged
+        ? `display:inline-block;font:600 11px/1.3 -apple-system,system-ui,sans-serif;color:#fff;background:${color};padding:2px 8px;border-radius:10px;max-width:100%;`
+        : "display:none;";
+      badge.textContent = !judged ? "" : off ? `Off-target · ${res.why}` : `Focus: ${res.labels.slice(0, 2).join(", ")} · ${res.kws.slice(0, 4).join(", ")}`;
+      post.style.boxShadow = mode === "highlight" && judged ? `inset 4px 0 0 ${color}` : "";
+      post.style.opacity = mode === "dim" && off ? ".35" : "";
+    }
+    if (mode === "collapse" && off) {
+      ensureCollapseBar(post, bar, () => applyFocus(post, bar));
+      if (collapsed) hideChildren(post, post._focusPh);
+      else showChildren(post);
+    } else {
+      showChildren(post);
+      if (post._focusPh) {
+        post._focusPh.remove();
+        post._focusPh = null;
+      }
+    }
+  };
+
+  // Runs inside the debounced scan: no network, no AI. Text = author headline + post body, lowercased.
+  // The result is cached per post and only recomputed when the config or the body text changes.
+  const focusPost = (post, bar) => {
+    if (!focus || focus.mode === "off") return clearFocus(post);
+    const collapsedNow = !!post._focusPh && !post._focusShown;
+    let body = "";
+    for (const el of splitBoxes(post).body) if (el.textContent.length > body.length) body = el.textContent; // textContent: works while collapsed
+    if (!post._focusHead && !collapsedNow) post._focusHead = getActor(post).headline || "";
+    const key = focusVersion + "|" + body.length + "|" + (post._focusHead ? 1 : 0);
+    if (post._focusKey !== key) {
+      post._focusKey = key;
+      post._focusRes = evalFocus(focus, (post._focusHead + " " + body).replace(/\s+/g, " ").toLowerCase());
+      post._focusSig = null;
+    }
+    applyFocus(post, bar);
+  };
+
   const refreshPost = (post) => {
     if (prefs.hideAds && isPromoted(post)) {
       post._clipperBar?.remove();
       post._clipperBar = null;
+      clearFocus(post);
       return;
     }
     const bar = ensureBar(post);
+    if (bar) focusPost(post, bar);
     if (!bar || bar._comBtn._busy) return;
     const n = getCommentCount(post);
     if (n === bar._n) return;
@@ -741,5 +939,6 @@
   applyPrefs(FMT.DEFAULTS); // works immediately with defaults; real prefs arrive async
   loadPrefs();
   loadQueue();
+  loadFocus(); // Numan: Focus filter config; setFocus() rescans once it arrives
   scan();
 })();

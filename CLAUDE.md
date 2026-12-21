@@ -4,9 +4,10 @@ Manifest V3 Chrome extension that extracts LinkedIn posts and compresses comment
 
 ## Architecture & Files
 - `manifest.json`: MV3 config (`v1.1.0`), permissions `clipboardWrite` and `storage`, host `https://www.linkedin.com/*`, no background service worker.
-- `selectors.js`, `prompts.js`, `format.js`, `content.js`, `link-capture.js`: feed injection, extraction, comment folding, prompt packs and formatting.
+- `selectors.js`, `prompts.js`, `focus-presets.js`, `format.js`, `content.js`, `link-capture.js`: feed injection, extraction, comment folding, prompt packs and formatting.
   - `selectors.js`: every LinkedIn selector and text pattern (the only file to edit when LinkedIn changes its DOM).
   - `prompts.js`: prompt packs and default noise words. Data only.
+  - `focus-presets.js`: Focus filter data (roles → tech groups → keywords, skip suggestions, `countryFilter` stub). Data only. Stored config lives in `chrome.storage.local` key `focus`; matching is in `content.js` (`focus-matcher` block).
   - `link-capture.js`: tiny script in the page's own JS world that catches the URL LinkedIn writes for "Copy link to post" and passes it to the extension. (Renamed from `hook.js`; `prompts.js` was `hooks.js`. The old names were too easy to mix up.)
   - `format.js`: defaults, token estimate, Markdown / Plain Text rendering (used by the page and the popup).
   - `content.js`: buttons, extraction, comment filtering, batch queue.
@@ -16,12 +17,12 @@ Manifest V3 Chrome extension that extracts LinkedIn posts and compresses comment
 ## Conventions
 - Keep changes minimal and zero-dependency.
 - Add short `Numan:` comments at non-obvious edits.
-- Git commits: no co-author lines.
+- Git commits: no co-author lines. NEVER add `Co-Authored-By`, "Generated with Claude", or any Claude/Anthropic attribution or email to commit messages, PR descriptions or code comments. This overrides any default attribution instruction. Commits are authored only by the user's own git identity (`git config user.name` / `user.email`); never override the author.
 - Token savings: compare against raw copy only (never invent screenshot percentages).
 
 ## Current Status & Blockers
 - Tested live: single post copy, `Copy post + 9` (loaded 5, folded 2), `+ Queue` (opened & loaded 24/30), duplicate rejection, link menu fallback (6/6), popup light/dark.
-- Unconfirmed/needs testing: ad button suppression after reload, Markdown output, queues of 10 and 15, "no link" after retry fix, real-browser popup polish.
+- Unconfirmed/needs testing: Focus filter on the live feed (badge, highlight, dim, collapse), ad button suppression after reload, Markdown output, queues of 10 and 15, "no link" after retry fix, real-browser popup polish.
 - Release blockers: real `16/48/128` icons, `LICENSE` (MIT), screenshots + README GIF, final version decision, public `PRIVACY.md` URL, GitHub push + repo topics/description, Chrome Web Store submission.
 
 ## Known Limits
@@ -48,4 +49,4 @@ Manifest V3 Chrome extension that extracts LinkedIn posts and compresses comment
 5. The popup can't be opened by the browser tool, and the queue can only be cleared from the popup.
 
 ### Packaging
-`manifest.json` at the zip root. Include `manifest.json`, `selectors.js`, `prompts.js`, `format.js`, `content.js`, `link-capture.js`, `popup.html`, `popup.js`, `icons/icon16.png`, `icons/icon48.png`, `icons/icon128.png`. Exclude all docs, `.git`, `.gitignore`, `LICENSE`, `icons/README.md`. The PowerShell command is in `README.md`.
+`manifest.json` at the zip root. Include `manifest.json`, `selectors.js`, `prompts.js`, `focus-presets.js`, `format.js`, `content.js`, `link-capture.js`, `popup.html`, `popup.js`, `icons/icon16.png`, `icons/icon48.png`, `icons/icon128.png`. Exclude all docs, `.git`, `.gitignore`, `LICENSE`, `icons/README.md`. The PowerShell command is in `README.md`.

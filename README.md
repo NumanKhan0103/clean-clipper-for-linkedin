@@ -102,6 +102,7 @@ Prompt prefixes and default noise words live in [prompts.js](prompts.js).
 | `manifest.json` | MV3 manifest |
 | `selectors.js` | Fallback selectors and text patterns |
 | `prompts.js` | Prompt prefixes and default noise words |
+| `focus-presets.js` | Focus filter data: roles, technology groups, skip suggestions |
 | `format.js` | Defaults, token estimate, Markdown / plain-text rendering |
 | `content.js` | Buttons, comment analysis, batch queue |
 | `link-capture.js` | Page-world shim that reads LinkedIn's own "Copy link to post" URL |
@@ -112,14 +113,14 @@ Prompt prefixes and default noise words live in [prompts.js](prompts.js).
 
 Zip the **contents** so `manifest.json` is at the zip root.
 
-**Include:** `manifest.json`, `selectors.js`, `prompts.js`, `format.js`, `content.js`, `link-capture.js`, `popup.html`, `popup.js`, `icons/icon16.png`, `icons/icon48.png`, `icons/icon128.png`.
+**Include:** `manifest.json`, `selectors.js`, `prompts.js`, `focus-presets.js`, `format.js`, `content.js`, `link-capture.js`, `popup.html`, `popup.js`, `icons/icon16.png`, `icons/icon48.png`, `icons/icon128.png`.
 
 **Exclude:** `README.md`, `PRIVACY.md`, `STORE_LISTING.md`, `CLAUDE.md`, `BACKLOG.md`, `LICENSE`, `.gitignore`, `.git/`, `icons/README.md`.
 
 PowerShell, from the repo folder:
 
 ```powershell
-Compress-Archive -Force -DestinationPath clean-clipper.zip -Path manifest.json,selectors.js,prompts.js,format.js,content.js,link-capture.js,popup.html,popup.js,icons\icon16.png,icons\icon48.png,icons\icon128.png
+Compress-Archive -Force -DestinationPath clean-clipper.zip -Path manifest.json,selectors.js,prompts.js,focus-presets.js,format.js,content.js,link-capture.js,popup.html,popup.js,icons\icon16.png,icons\icon48.png,icons\icon128.png
 ```
 
 Before uploading: replace the placeholder icons, confirm `version` in `manifest.json`, and host `PRIVACY.md` at a public URL (the GitHub file link works).

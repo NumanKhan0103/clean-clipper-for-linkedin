@@ -144,6 +144,225 @@
     save();
   });
 
+  /* ---------- Focus filter (chrome.storage.local "focus"; data in focus-presets.js) ---------- */
+  // Numan: stored in local, not sync, so long custom keyword lists never hit sync's small quotas.
+  const FOCUS = globalThis.CLIPPER_FOCUS;
+  const MODE_HELP = {
+    off: "Filter is off. Posts look the same as before.",
+    highlight: "Green = match, Red = off-target. Posts stay where they are.",
+    dim: "Matches stay normal; off-target posts fade out.",
+    collapse: "Off-target posts shrink to a slim bar: “Off-target post hidden · Show”."
+  };
+  const MAX_CUSTOM = 30;
+  let focus = { ...FOCUS.defaults };
+  const openGroups = new Set();
+  let focusInit = false;
+
+  const normFocus = (f) => {
+    const o = { ...FOCUS.defaults, ...(f || {}) };
+    for (const k of ["roles", "tech", "customRoles", "customTech", "skip"]) if (!Array.isArray(o[k])) o[k] = [];
+    if (!FOCUS.modes.includes(o.mode)) o.mode = "off";
+    return o;
+  };
+
+  const saveFocus = () => {
+    chrome.storage.local.set({ focus }, () => say(chrome.runtime.lastError ? "Could not save" : "Saved ✓"));
+  };
+
+  const chip = (label, { on, part, title, onClick }) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "fchip" + (on ? " on" : "") + (part ? " part" : "");
+    b.setAttribute("aria-pressed", String(!!on));
+    b.textContent = label;
+    if (title) b.title = title;
+    b.addEventListener("click", onClick);
+    return b;
+  };
+  const removable = (chipEl, label, onRemove) => {
+    const w = document.createElement("span");
+    w.className = "fwrap";
+    const x = document.createElement("button");
+    x.type = "button";
+    x.className = "fx";
+    x.textContent = "×";
+    x.title = `Remove ${label}`;
+    x.setAttribute("aria-label", `Remove ${label}`);
+    x.addEventListener("click", onRemove);
+    w.append(chipEl, x);
+    return w;
+  };
+  const toggleIn = (arr, id) => (arr.includes(id) ? arr.filter((x) => x !== id) : [...arr, id]);
+  const commit = () => {
+    renderFocus();
+    saveFocus();
+  };
+
+  // Group chip = whole group (all children). Child chip = that one technology.
+  // Un-ticking one child of a ticked group turns the group into "every other child".
+  const toggleGroup = (g) => {
+    const kids = g.children.map((c) => c.id);
+    focus.tech = focus.tech.includes(g.id) ? focus.tech.filter((t) => t !== g.id) : [...focus.tech.filter((t) => !kids.includes(t)), g.id];
+    commit();
+  };
+  const toggleChild = (g, c) => {
+    const kids = g.children.map((x) => x.id);
+    let tech = focus.tech;
+    if (tech.includes(g.id)) tech = [...tech.filter((t) => t !== g.id), ...kids.filter((k) => k !== c.id)];
+    else tech = toggleIn(tech, c.id);
+    if (kids.every((k) => tech.includes(k))) tech = [...tech.filter((t) => !kids.includes(t)), g.id]; // all ticked = whole group
+    focus.tech = tech;
+    commit();
+  };
+
+  const toggleRole = (r) => {
+    const on = !focus.roles.includes(r.id);
+    focus.roles = toggleIn(focus.roles, r.id);
+    if (on && r.tech) {
+      // Auto-select the role's recommended tech; skip ids already covered by a ticked group.
+      for (const id of r.tech) {
+        const g = FOCUS.groups.find((x) => x.children.some((c) => c.id === id));
+        if (!focus.tech.includes(id) && !(g && focus.tech.includes(g.id))) focus.tech.push(id);
+      }
+      // Re-fold complete groups.
+      for (const g of FOCUS.groups) {
+        const kids = g.children.map((c) => c.id);
+        if (kids.every((k) => focus.tech.includes(k))) focus.tech = [...focus.tech.filter((t) => !kids.includes(t)), g.id];
+      }
+    }
+    commit();
+  };
+
+  const renderFocus = () => {
+    setSeg($("focusMode"), focus.mode);
+    $("focusModeHelp").textContent = MODE_HELP[focus.mode];
+
+    const roles = $("roleChips");
+    roles.textContent = "";
+    for (const r of FOCUS.roles) {
+      roles.appendChild(chip(r.label, { on: focus.roles.includes(r.id), title: r.modifier ? "Post must mention one of: " + r.keywords.slice(0, 6).join(", ") + "…" : "", onClick: () => toggleRole(r) }));
+    }
+    for (const r of focus.customRoles) {
+      const el = chip(r.label, { on: focus.roles.includes(r.id), title: "Matches: " + r.keywords.join(", "), onClick: () => toggleRole(r) });
+      roles.appendChild(
+        removable(el, r.label, () => {
+          focus.customRoles = focus.customRoles.filter((x) => x.id !== r.id);
+          focus.roles = focus.roles.filter((x) => x !== r.id);
+          commit();
+        })
+      );
+    }
+
+    const groups = $("techGroups");
+    groups.textContent = "";
+    for (const g of FOCUS.groups) {
+      const whole = focus.tech.includes(g.id);
+      const picked = g.children.filter((c) => focus.tech.includes(c.id)).length;
+      if (!focusInit && picked) openGroups.add(g.id);
+      const row = document.createElement("div");
+      row.className = "fgroup";
+      const line = document.createElement("div");
+      line.className = "fchips";
+      const label = !whole && picked ? `${g.label} · ${picked}/${g.children.length}` : g.label;
+      line.appendChild(chip(label, { on: whole, part: !whole && picked > 0, title: "Whole group: matches all its technologies", onClick: () => toggleGroup(g) }));
+      const exp = document.createElement("button");
+      exp.type = "button";
+      exp.className = "fexp";
+      exp.setAttribute("aria-expanded", String(openGroups.has(g.id)));
+      exp.textContent = openGroups.has(g.id) ? "▾ hide" : `▸ ${g.children.length} techs`;
+      exp.addEventListener("click", () => {
+        if (!openGroups.delete(g.id)) openGroups.add(g.id);
+        renderFocus();
+      });
+      line.appendChild(exp);
+      row.appendChild(line);
+      const kids = document.createElement("div");
+      kids.className = "fkids fchips";
+      kids.hidden = !openGroups.has(g.id);
+      for (const c of g.children) {
+        kids.appendChild(chip(c.label, { on: whole || focus.tech.includes(c.id), title: "Matches: " + c.keywords.join(", "), onClick: () => toggleChild(g, c) }));
+      }
+      row.appendChild(kids);
+      groups.appendChild(row);
+    }
+    focusInit = true;
+
+    const ct = $("customTechChips");
+    ct.textContent = "";
+    for (const t of focus.customTech) {
+      const el = chip(t.label, { on: focus.tech.includes(t.id), title: "Matches: " + t.keywords.join(", "), onClick: () => { focus.tech = toggleIn(focus.tech, t.id); commit(); } });
+      ct.appendChild(
+        removable(el, t.label, () => {
+          focus.customTech = focus.customTech.filter((x) => x.id !== t.id);
+          focus.tech = focus.tech.filter((x) => x !== t.id);
+          commit();
+        })
+      );
+    }
+
+    const n = focus.tech.length + focus.roles.length;
+    $("focusSummary").textContent = !n && !focus.skip.length ? "Nothing selected yet: pick a role or technology to start." : "Matching is local only: no AI, no network.";
+  };
+
+  // "Label, alt spelling, another" -> { id, label, keywords }. Returns null if empty.
+  const parseCustom = (raw, prefix, list) => {
+    const parts = raw.split(",").map((x) => x.trim()).filter(Boolean);
+    if (!parts.length) return null;
+    const label = parts[0];
+    const slug = label.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "x";
+    const existing = list.find((x) => x.id === prefix + slug);
+    return existing || { id: prefix + slug, label, keywords: [...new Set(parts.map((x) => x.toLowerCase()))] };
+  };
+  const addCustom = (inputId, prefix, listKey, selKey) => {
+    const input = $(inputId);
+    const item = parseCustom(input.value, prefix, focus[listKey]);
+    if (!item) return;
+    if (!focus[listKey].some((x) => x.id === item.id)) {
+      if (focus[listKey].length >= MAX_CUSTOM) return say(`Up to ${MAX_CUSTOM} custom entries`);
+      focus[listKey] = [...focus[listKey], item];
+    }
+    if (!focus[selKey].includes(item.id)) focus[selKey] = [...focus[selKey], item.id];
+    input.value = "";
+    commit();
+  };
+  $("addRole").addEventListener("click", () => addCustom("newRole", "cr-", "customRoles", "roles"));
+  $("addTech").addEventListener("click", () => addCustom("newTech", "ct-", "customTech", "tech"));
+  for (const [id, btn] of [["newRole", "addRole"], ["newTech", "addTech"]]) {
+    $(id).addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        $(btn).click();
+      }
+    });
+  }
+
+  $("focusMode").addEventListener("click", (e) => {
+    const b = e.target.closest("button[data-v]");
+    if (!b) return;
+    focus.mode = b.dataset.v;
+    commit();
+  });
+
+  let skipTimer = 0;
+  $("skipWords").addEventListener("input", () => {
+    clearTimeout(skipTimer);
+    skipTimer = setTimeout(() => {
+      focus.skip = FMT.parseWords($("skipWords").value);
+      saveFocus();
+    }, 300);
+  });
+  $("skipSuggest").addEventListener("click", () => {
+    focus.skip = [...new Set([...focus.skip, ...FOCUS.skipSuggestions])];
+    $("skipWords").value = focus.skip.join(", ");
+    commit();
+  });
+
+  chrome.storage.local.get({ focus: FOCUS.defaults }, (r) => {
+    focus = normFocus(r.focus);
+    $("skipWords").value = focus.skip.join(", ");
+    renderFocus();
+  });
+
   /* ---------- Live preview (sample post rendered with current settings) ---------- */
   const SAMPLE = {
     author: "Alex Rivera",
