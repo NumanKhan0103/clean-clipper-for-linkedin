@@ -93,7 +93,7 @@ All DOM knowledge is in [selectors.js](selectors.js), as ordered fallback lists:
 3. Text patterns (degree "1st/2nd", relative time, "See more comments", social-proof and "Promoted" lines) are regexes under `patterns`.
 4. Reload the extension and refresh LinkedIn.
 
-Prompt prefixes and default noise words live in [hooks.js](hooks.js).
+Prompt prefixes and default noise words live in [prompts.js](prompts.js).
 
 ## Project layout
 
@@ -101,10 +101,10 @@ Prompt prefixes and default noise words live in [hooks.js](hooks.js).
 |---|---|
 | `manifest.json` | MV3 manifest |
 | `selectors.js` | Fallback selectors and text patterns |
-| `hooks.js` | Prompt prefixes and default noise words |
+| `prompts.js` | Prompt prefixes and default noise words |
 | `format.js` | Defaults, token estimate, Markdown / plain-text rendering |
 | `content.js` | Buttons, comment analysis, batch queue |
-| `hook.js` | Page-world shim that reads LinkedIn's own "Copy link to post" URL |
+| `link-capture.js` | Page-world shim that reads LinkedIn's own "Copy link to post" URL |
 | `popup.html` / `popup.js` | Settings and batch queue UI |
 | `icons/` | 16, 48 and 128 px PNG icons (replace the placeholders) |
 
@@ -112,14 +112,14 @@ Prompt prefixes and default noise words live in [hooks.js](hooks.js).
 
 Zip the **contents** so `manifest.json` is at the zip root.
 
-**Include:** `manifest.json`, `selectors.js`, `hooks.js`, `format.js`, `content.js`, `hook.js`, `popup.html`, `popup.js`, `icons/icon16.png`, `icons/icon48.png`, `icons/icon128.png`.
+**Include:** `manifest.json`, `selectors.js`, `prompts.js`, `format.js`, `content.js`, `link-capture.js`, `popup.html`, `popup.js`, `icons/icon16.png`, `icons/icon48.png`, `icons/icon128.png`.
 
 **Exclude:** `README.md`, `PRIVACY.md`, `STORE_LISTING.md`, `CLAUDE.md`, `BACKLOG.md`, `LICENSE`, `.gitignore`, `.git/`, `icons/README.md`.
 
 PowerShell, from the repo folder:
 
 ```powershell
-Compress-Archive -Force -DestinationPath clean-clipper.zip -Path manifest.json,selectors.js,hooks.js,format.js,content.js,hook.js,popup.html,popup.js,icons\icon16.png,icons\icon48.png,icons\icon128.png
+Compress-Archive -Force -DestinationPath clean-clipper.zip -Path manifest.json,selectors.js,prompts.js,format.js,content.js,link-capture.js,popup.html,popup.js,icons\icon16.png,icons\icon48.png,icons\icon128.png
 ```
 
 Before uploading: replace the placeholder icons, confirm `version` in `manifest.json`, and host `PRIVACY.md` at a public URL (the GitHub file link works).
