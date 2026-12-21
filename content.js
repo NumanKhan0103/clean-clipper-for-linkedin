@@ -4,7 +4,7 @@
   /* ---------- Config ---------- */
   const MIN_WORDS = 5;
   const DEBOUNCE_MS = 250;
-  const MAX_LOAD_MORE = 3;
+  const MAX_LOAD_MORE = 5;
 
   // Filler words used to detect "nothing but praise" comments.
   const NOISE_RE = new RegExp(
@@ -18,6 +18,7 @@
 
   // Buckets for low-value comments (first match wins).
   const CATEGORIES = [
+    ["mashallah", /\b(masha\s?allah|mashaallah|subhan\s?allah|barakallah|alhamdulillah|jazak\w*)\b/i],
     ["congrats", /\b(congrat\w*|bravo|kudos|well deserved)\b/i],
     ["cfbr/interested", /\b(cfbr|interested|following|dm|pm)\b|check for better reach|see comment|commenting for|for better reach/i],
     ["good luck", /\b(good luck|best wishes|all the best|wish(?:es)? you)\b/i],
@@ -62,6 +63,15 @@
   /* ---------- Helpers ---------- */
   const clean = (s) => (s || "").replace(/\s+/g, " ").trim();
   const lines = (el) => (el?.innerText || "").split("\n").map(clean).filter(Boolean);
+  const BAR_RE = /^(copy content|copy \+ comments|no comments|reading comments|loading more|copied!|failed)/i;
+  const cleanName = (s) =>
+    clean(
+      (s || "")
+        .replace(DEGREE_RE, "")
+        .replace(/,?\s*(open to work|hiring)?\s*(verified|premium)\s+profile.*$/i, "")
+        .replace(/\s*(open to work|hiring)\s*$/i, "")
+        .replace(/[•·+]\s*$/, "")
+    );
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
   const waitFor = async (fn, timeout = 5000, step = 150) => {
@@ -108,15 +118,22 @@
 
   const getActor = (post) => {
     const menu = post.querySelector(SEL.menu);
-    const header = post.querySelector(".update-components-actor") || menu?.parentElement || post;
-    const hLines = lines(header).slice(0, 14);
+    let header = null;
+    for (let el = menu?.parentElement; el && el !== post; el = el.parentElement) {
+      if (Array.from(el.querySelectorAll(SEL.actorLink)).some((a) => clean(a.innerText))) {
+        header = el;
+        break;
+      }
+    }
+    header = header || post.querySelector(".update-components-actor") || menu?.parentElement || post;
+    const hLines = lines(header).filter((l) => !BAR_RE.test(l)).slice(0, 12);
 
     let author = (menu?.getAttribute("aria-label") || "").match(/\bpost by\s+(.+)$/i)?.[1] || "";
     if (!author) {
       const link = Array.from(post.querySelectorAll(SEL.actorLink)).find((a) => clean(a.innerText));
       author = link ? lines(link)[0] : hLines[0] || "";
     }
-    author = clean(author.replace(DEGREE_RE, "").replace(/[•·]\s*$/, ""));
+    author = cleanName(author);
 
     const joined = hLines.join(" • ");
     const degree = (joined.match(DEGREE_RE) || [])[1] || "";
@@ -129,7 +146,7 @@
           !l.startsWith(author) &&
           !DEGREE_RE.test(l) &&
           !TIME_RE.test(l) &&
-          !/^(follow|connect|\+|•|promoted|visible to anyone|contact us|premium)/i.test(l) &&
+          !/^(follow|followed by|connect|\+|•|promoted|visible to anyone|contact us|premium)/i.test(l) &&
           l.length > 3
       ) || "";
 
@@ -164,7 +181,7 @@
       container.querySelector(".comments-post-meta__name-text, .comments-comment-meta__description-title") ||
       Array.from(container.querySelectorAll(SEL.actorLink)).find((a) => !box.contains(a) && clean(a.innerText));
     let author = nameEl ? lines(nameEl)[0] : meta[0] || "";
-    author = clean(author.replace(DEGREE_RE, "").replace(/[•·]\s*$/, ""));
+    author = cleanName(author);
     const head = meta.slice(0, 8).join(" • ");
     return {
       author: author || "Unknown",
@@ -190,6 +207,12 @@
     const seen = new Set();
     const kept = [];
     const buckets = {};
+    const bump = (cat, text) => {
+      const b = (buckets[cat] = buckets[cat] || { n: 0, samples: [] });
+      b.n++;
+      const t = text.length > 40 ? text.slice(0, 40) + "…" : text;
+      if (b.samples.length < 3 && !b.samples.includes(t)) b.samples.push(t);
+    };
     let loaded = 0;
     for (const item of getCommentItems(post)) {
       const c = parseComment(item);
@@ -199,8 +222,7 @@
       seen.add(key);
       loaded++;
       if (isLowValue(c.text)) {
-        const cat = categorize(c.text);
-        buckets[cat] = (buckets[cat] || 0) + 1;
+        bump(categorize(c.text), c.text);
       } else kept.push(c);
     }
     return { kept, buckets, loaded };
@@ -226,23 +248,63 @@
 
   const findLoadMore = (post) =>
     Array.from(post.querySelectorAll("button")).find(
-      (b) => /load more comments|show more comments|previous comments/i.test((b.innerText || "") + " " + (b.getAttribute("aria-label") || "")) &&
+      (b) => /(load|see|show|view)\s+(\d+\s+)?(more|previous)\s+comments/i.test((b.innerText || "") + " " + (b.getAttribute("aria-label") || "")) &&
         !/repl/i.test(b.innerText || "")
     );
 
-  /* ---------- Markdown (token-lean) ---------- */
-  const join = (parts) => parts.filter(Boolean).join(" · ");
+  /* ---------- Post link ---------- */
+  const URN_RE = /urn:li:(?:activity|ugcPost|share):\d+/;
+  const getPostLink = (post) => {
+    const a = Array.from(post.querySelectorAll("a[href]")).find(
+      (x) => /\/(feed\/update|posts)\//.test(x.href) && !x.closest(SEL.legacyComment)
+    );
+    if (a) return a.href.split("?")[0];
+    for (let el = post; el && el !== document.body; el = el.parentElement) {
+      for (const attr of ["data-urn", "data-id", "id", "componentkey"]) {
+        const m = URN_RE.exec(el.getAttribute(attr) || "");
+        if (m) return `https://www.linkedin.com/feed/update/${m[0]}/`;
+      }
+    }
+    const m = URN_RE.exec(post.outerHTML);
+    if (m) return `https://www.linkedin.com/feed/update/${m[0]}/`;
+    if (/\/(feed\/update|posts)\//.test(location.pathname)) return location.href.split("?")[0];
+    return "";
+  };
 
+  /* ---------- Markdown (readable for Claude, still compact) ---------- */
   const buildMarkdown = (post, withComments) => {
     const a = getActor(post);
-    let md = `**${join([a.author, a.degree, a.headline, a.time])}**\n${getPostText(post)}`;
-    if (withComments) {
-      const { kept, buckets, loaded } = analyzeComments(post);
-      const total = getCommentCount(post);
-      const summary = Object.entries(buckets).map(([k, v]) => `${v} ${k}`);
-      if (kept.length) summary.push(`${kept.length} substantive`);
-      md += `\n\nComments (${loaded}${total > loaded ? "/" + total : ""}): ${summary.join(", ") || "none loaded"}`;
-      for (const c of kept) md += `\n- ${join([c.author, c.degree, c.time])}: ${c.text}`;
+    const total = getCommentCount(post);
+    const link = getPostLink(post);
+    const who = a.author + (a.degree ? ` (${a.degree})` : "") + (a.headline ? ` — ${a.headline}` : "");
+
+    let md = `# LinkedIn post\nAuthor: ${who}\n`;
+    if (a.time) md += `Posted: ${a.time} ago\n`;
+    md += `Link: ${link || "(not found)"}\n`;
+
+    if (!withComments) {
+      md += `Comments: ${total} total (not loaded)\n\n## Post\n${getPostText(post)}`;
+      return md.trim();
+    }
+
+    const { kept, buckets, loaded } = analyzeComments(post);
+    const generic = loaded - kept.length;
+    md += `Comments: ${total} total · ${loaded} loaded · ${kept.length} substantive · ${generic} generic\n`;
+    md += `\n## Post\n${getPostText(post)}\n`;
+
+    md += `\n## Substantive comments (${kept.length})\n`;
+    if (kept.length) {
+      kept.forEach((c, i) => {
+        const m = [c.degree, c.time].filter(Boolean).join(", ");
+        md += `${i + 1}. ${c.author}${m ? ` (${m})` : ""}: ${c.text}\n`;
+      });
+    } else md += `(none)\n`;
+
+    if (generic) {
+      md += `\n## Generic comments (${generic})\n`;
+      for (const [cat, b] of Object.entries(buckets).sort((x, y) => y[1].n - x[1].n)) {
+        md += `- ${cat} ×${b.n}: ${b.samples.map((t) => `"${t}"`).join(", ")}\n`;
+      }
     }
     return md.trim();
   };
