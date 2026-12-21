@@ -178,7 +178,12 @@
   };
 
   const parseComment = ({ container, box }) => {
-    const text = squeeze(box.innerText);
+    let text = squeeze(box.innerText);
+    // Drop a leading @mention ("Md Bulbul Hossain Thank you" -> "Thank you").
+    for (const a of box.querySelectorAll(SEL.actorLink)) {
+      const t = clean(a.innerText);
+      if (t && text.startsWith(t)) text = text.slice(t.length).replace(/^[\s,:@-]+/, "");
+    }
     if (!text) return null;
     const boxLines = new Set(lines(box));
     const meta = lines(container).filter((l) => !boxLines.has(l));
@@ -348,6 +353,7 @@
 
     const { kept, buckets, loaded } = analyzeComments(post);
     const generic = loaded - kept.length;
+    const isAuthor = (c) => c.author.toLowerCase() === a.author.toLowerCase();
     md += `Comments: ${total} total · ${loaded} loaded · ${generic} generic · ${kept.length} meaningful\n`;
     md += `\n## Post\n${getPostText(post)}\n`;
 
@@ -361,7 +367,7 @@
     md += `\n## Meaningful comments (${kept.length})\n`;
     if (kept.length) {
       kept.forEach((c, i) => {
-        const m = [c.degree, c.time].filter(Boolean).join(", ");
+        const m = [isAuthor(c) ? "post author" : "", c.degree, c.time].filter(Boolean).join(", ");
         md += `${i + 1}. ${c.author}${m ? ` (${m})` : ""}: ${c.text}\n`;
       });
     } else md += `(none)\n`;
