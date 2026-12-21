@@ -251,6 +251,32 @@
     return 0;
   };
 
+  // Engagement numbers + media type give Claude context for tone and effort of a reply.
+  const btnNumber = (post, re) => {
+    const b = Array.from(post.querySelectorAll("button")).find((x) => re.test(x.getAttribute("aria-label") || ""));
+    const m = clean(b?.innerText).match(/^(\d[\d,\.]*)\s*(k)?$/i);
+    return m ? Math.round(parseFloat(m[1].replace(/,/g, "")) * (m[2] ? 1000 : 1)) : 0;
+  };
+
+  const getStats = (post) => {
+    const parts = [];
+    const r = btnNumber(post, /^reaction button/i);
+    const rp = btnNumber(post, /^repost/i);
+    if (r) parts.push(`${r.toLocaleString("en-US")} reactions`);
+    const c = getCommentCount(post);
+    if (c) parts.push(`${c} comments`);
+    if (rp) parts.push(`${rp} reposts`);
+    const boundary = post.querySelector(SEL.commentBoundary);
+    const inBody = (el) => !boundary || !(boundary.contains(el) || boundary.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING);
+    const media = Array.from(post.querySelectorAll("video, img[alt='View image'], [aria-label*='poll' i], a[href*='lnkd.in'], a[aria-label*='article' i]")).filter(inBody);
+    const kind = media.some((e) => e.tagName === "VIDEO") ? "video"
+      : media.some((e) => e.matches("[aria-label*='poll' i]")) ? "poll"
+      : media.some((e) => e.tagName === "IMG") ? "image"
+      : media.length ? "link" : "text-only";
+    parts.push(kind);
+    return parts.join(" · ");
+  };
+
   const findLoadMore = (post) =>
     Array.from(post.querySelectorAll("button")).find(
       (b) => /(load|see|show|view)\s+(\d+\s+)?(more|previous)\s+comments/i.test((b.innerText || "") + " " + (b.getAttribute("aria-label") || "")) &&
@@ -313,9 +339,10 @@
     let md = `# LinkedIn post\nAuthor: ${who}\n`;
     if (a.time) md += `Posted: ${a.time} ago\n`;
     md += `Link: ${link || "(not found)"}\n`;
+    md += `Stats: ${getStats(post)}\n`;
 
     if (!withComments) {
-      md += `Comments: ${total} total (not loaded)\n\n## Post\n${getPostText(post)}`;
+      md += `Comments: ${total ? total + " total (not loaded)" : "none yet"}\n\n## Post\n${getPostText(post)}`;
       return md.trim();
     }
 
