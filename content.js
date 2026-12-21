@@ -157,10 +157,12 @@
   };
 
   /* ---------- Comments ---------- */
+  // Smallest ancestor holding a profile link that is NOT inside the comment text (those are @mentions).
   const climbToContainer = (box, post) => {
     let el = box.parentElement;
     while (el && el !== post) {
-      if (el.querySelector(SEL.actorLink)) return el;
+      const hit = Array.from(el.querySelectorAll(SEL.actorLink)).some((a) => !box.contains(a) && clean(a.innerText));
+      if (hit) return el;
       el = el.parentElement;
     }
     return box.parentElement;
@@ -257,28 +259,55 @@
 
   /* ---------- Post link ---------- */
   const URN_RE = /urn:li:(?:activity|ugcPost|share):\d+/;
-  const getPostLink = (post) => {
+  const linkFromDom = (post) => {
     const a = Array.from(post.querySelectorAll("a[href]")).find(
       (x) => /\/(feed\/update|posts)\//.test(x.href) && !x.closest(SEL.legacyComment)
     );
     if (a) return a.href.split("?")[0];
-    for (let el = post; el && el !== document.body; el = el.parentElement) {
-      for (const attr of ["data-urn", "data-id", "id", "componentkey"]) {
-        const m = URN_RE.exec(el.getAttribute(attr) || "");
-        if (m) return `https://www.linkedin.com/feed/update/${m[0]}/`;
-      }
-    }
     const m = URN_RE.exec(post.outerHTML);
     if (m) return `https://www.linkedin.com/feed/update/${m[0]}/`;
     if (/\/(feed\/update|posts)\//.test(location.pathname)) return location.href.split("?")[0];
     return "";
   };
 
+  // LinkedIn only exposes the post ID in the DOM for some posts. Otherwise use its own
+  // "Copy link to post" menu item; hook.js (page world) forwards the URL it writes to the clipboard.
+  const linkFromMenu = async (post) => {
+    const menu = post.querySelector(SEL.menu);
+    const btn = menu?.closest("button") || menu;
+    if (!btn) return "";
+    let got = "";
+    const onCopy = (e) => (got = e.detail || "");
+    document.addEventListener("claude-clipper-copy", onCopy);
+    try {
+      btn.click();
+      const item = await waitFor(() => {
+        const all = Array.from(document.querySelectorAll("div,li,button,a,span")).filter((e) =>
+          /^copy link to post$/i.test(clean(e.innerText))
+        );
+        return all[all.length - 1];
+      }, 2000, 100);
+      if (!item) return "";
+      item.click();
+      await waitFor(() => got, 2000, 100);
+    } finally {
+      document.removeEventListener("claude-clipper-copy", onCopy);
+      if (btn.getAttribute("aria-expanded") === "true") btn.click(); // close menu if still open
+    }
+    return got;
+  };
+
+  const getPostLink = async (post) => {
+    if (post._link) return post._link;
+    post._link = linkFromDom(post) || (await linkFromMenu(post));
+    return post._link;
+  };
+
   /* ---------- Markdown (readable for Claude, still compact) ---------- */
-  const buildMarkdown = (post, withComments) => {
+  const buildMarkdown = async (post, withComments) => {
     const a = getActor(post);
     const total = getCommentCount(post);
-    const link = getPostLink(post);
+    const link = await getPostLink(post);
     const who = a.author + (a.degree ? ` (${a.degree})` : "") + (a.headline ? ` — ${a.headline}` : "");
 
     let md = `# LinkedIn post\nAuthor: ${who}\n`;
@@ -292,23 +321,23 @@
 
     const { kept, buckets, loaded } = analyzeComments(post);
     const generic = loaded - kept.length;
-    md += `Comments: ${total} total · ${loaded} loaded · ${kept.length} substantive · ${generic} generic\n`;
+    md += `Comments: ${total} total · ${loaded} loaded · ${generic} generic · ${kept.length} meaningful\n`;
     md += `\n## Post\n${getPostText(post)}\n`;
 
-    md += `\n## Substantive comments (${kept.length})\n`;
+    if (generic) {
+      const parts = Object.entries(buckets)
+        .sort((x, y) => y[1].n - x[1].n)
+        .map(([cat, b]) => `${cat} ×${b.n} (${b.samples.slice(0, 2).map((t) => `"${t}"`).join(", ")})`);
+      md += `\n## Generic comments (${generic})\n${parts.join(" · ")}\n`;
+    }
+
+    md += `\n## Meaningful comments (${kept.length})\n`;
     if (kept.length) {
       kept.forEach((c, i) => {
         const m = [c.degree, c.time].filter(Boolean).join(", ");
         md += `${i + 1}. ${c.author}${m ? ` (${m})` : ""}: ${c.text}\n`;
       });
     } else md += `(none)\n`;
-
-    if (generic) {
-      md += `\n## Generic comments (${generic})\n`;
-      for (const [cat, b] of Object.entries(buckets).sort((x, y) => y[1].n - x[1].n)) {
-        md += `- ${cat} ×${b.n}: ${b.samples.map((t) => `"${t}"`).join(", ")}\n`;
-      }
-    }
     return md.trim();
   };
 
@@ -383,7 +412,7 @@
       if (getCommentItems(post).length === 0) {
         return flash(btn, "No comments loaded", "hint", () => setBtn(btn, idleLabel(), "on"));
       }
-      const ok = await writeClipboard(buildMarkdown(post, true));
+      const ok = await writeClipboard(await buildMarkdown(post, true));
       flash(btn, ok ? "Copied!" : "Failed", ok ? "ok" : "hint", () => setBtn(btn, idleLabel(), "on"));
     } finally {
       if (opened) findCommentButton(post)?.click(); // put the post back the way we found it
@@ -408,7 +437,8 @@
     copyBtn.addEventListener("click", async (e) => {
       e.preventDefault();
       e.stopPropagation();
-      const ok = await writeClipboard(buildMarkdown(post, false));
+      setBtn(copyBtn, "Getting link…", "off");
+      const ok = await writeClipboard(await buildMarkdown(post, false));
       flash(copyBtn, ok ? "Copied!" : "Failed", ok ? "ok" : "hint", () => setBtn(copyBtn, "Copy Content", "on"));
     });
 
