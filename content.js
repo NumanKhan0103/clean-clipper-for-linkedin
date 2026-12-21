@@ -97,16 +97,30 @@
   /* ---------- Post structure ---------- */
   const legacyComments = (post) => Array.from(post.querySelectorAll(SEL.legacyComment));
 
+  const COMMENT_REF = '[componentkey^="CommentComponentReference"], [id^="CommentComponentReference"]';
+
+  // In the feed, comments render inside the post. On a single-post page they render in a
+  // sibling section, so widen the search scope to the nearest ancestor that holds both.
+  const commentScope = (post) => {
+    const ref = document.querySelector(COMMENT_REF);
+    if (!ref || post.contains(ref)) return post;
+    let el = post.parentElement;
+    while (el && !el.contains(ref)) el = el.parentElement;
+    return el || document.body;
+  };
+
   // Splits text boxes into the post's own body vs. comment bodies.
   const splitBoxes = (post) => {
-    const boxes = Array.from(post.querySelectorAll(SEL.body)).filter((el) => !el.closest(SEL.legacyComment));
+    const scope = commentScope(post);
+    const boxes = Array.from(scope.querySelectorAll(SEL.body)).filter(
+      (el) => !el.closest(SEL.legacyComment) && (post.contains(el) || el.closest(COMMENT_REF))
+    );
     const boundary = post.querySelector(SEL.commentBoundary);
-    if (boundary) {
-      const after = (el) =>
-        boundary.contains(el) || !!(boundary.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING);
-      return { body: boxes.filter((e) => !after(e)), comments: boxes.filter(after) };
-    }
-    return { body: boxes.slice(0, 1), comments: boxes.slice(1) };
+    const after = (el) =>
+      !post.contains(el) || (boundary && (boundary.contains(el) || !!(boundary.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING)));
+    if (boundary) return { body: boxes.filter((e) => !after(e)), comments: boxes.filter(after), scope };
+    const inside = boxes.filter((e) => post.contains(e));
+    return { body: inside.slice(0, 1), comments: boxes.filter((e) => e !== inside[0]), scope };
   };
 
   const getPostText = (post) => {
@@ -176,7 +190,8 @@
       .map((c) => ({ container: c, box: c.querySelector(SEL.legacyCommentText) }))
       .filter((x) => x.box);
     if (legacy.length) return legacy;
-    return splitBoxes(post).comments.map((box) => ({ container: climbToContainer(box, post), box }));
+    const { comments, scope } = splitBoxes(post);
+    return comments.map((box) => ({ container: climbToContainer(box, scope), box }));
   };
 
   const parseComment = ({ container, box }) => {
@@ -286,7 +301,7 @@
 
   // LinkedIn renders "See 42 more comments" as a plain <div>/<p>, not a <button>.
   const findLoadMore = (post) => {
-    const all = Array.from(post.querySelectorAll("div,p,span,button,a")).filter((e) =>
+    const all = Array.from(commentScope(post).querySelectorAll("div,p,span,button,a")).filter((e) =>
       /^(load|see|show|view)\s+(\d+\s+)?(more|previous)\s+comments$/i.test(clean(e.innerText))
     );
     return all[all.length - 1]; // innermost match
