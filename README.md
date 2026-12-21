@@ -14,7 +14,7 @@ Clean Clipper is a free, open-source Chrome extension (Manifest V3) that copies 
 | Editing before paste | Not possible | Noise filtered locally; word count and noise words are configurable |
 | Several posts | Repeat the whole routine per post | Queue 5, 10 or 15 posts, then paste them in one go |
 | Prompt | Typed each time | Optional prefix, such as "Comment on the post" or "Reply to commenters" |
-| Token cost | Image cost depends on resolution; raw text includes the noise | Text only, with noise removed; the extension shows a token estimate |
+| Token cost | Image cost depends on resolution; raw text includes the noise | Text only, with noise removed; the extension shows how many tokens it saved versus a raw copy |
 
 ## Specs
 
@@ -67,7 +67,7 @@ After editing any file, click the reload icon on the extension card, then refres
 Install the extension, open LinkedIn, and click **Copy post + N comments** in the button strip at the top of the post. The extension expands the comments, filters out generic ones and copies the result as text. Paste it into Claude, ChatGPT, Gemini or any chat that accepts text. To collect several posts first, turn on the batch queue in the popup, click **+ Queue** on each post, then choose **Copy all** in the popup.
 
 ### Why does filtered text cost fewer AI tokens than taking screenshots?
-A screenshot is processed as an image, and its cost depends on its pixel size. Everything in the picture counts, including avatars, buttons and every "Congrats!" comment, and none of it can be removed before you send it. Clean Clipper builds text instead: it drops the interface, replaces generic comments with a count, and keeps at most 25 meaningful comments of 300 characters each. The popup and the copy button show a rough token estimate (characters ÷ 4) so you can see the size before you paste.
+A screenshot is processed as an image, and its cost depends on its pixel size. Everything in the picture counts, including avatars, buttons and every "Congrats!" comment, and none of it can be removed before you send it. Clean Clipper builds text instead: it drops the interface, replaces generic comments with a count, and keeps at most 25 meaningful comments of 300 characters each. The popup and the copy button show roughly how many tokens you saved compared with copying the same post raw (an estimate: about 4 characters per token).
 
 ### Does this extension collect any data or auto-post to LinkedIn?
 No to both. It has no server, no analytics and no tracking, and it never posts, likes, connects or messages. Text is written to your clipboard only when you click. Settings are stored with `chrome.storage.sync`, and the batch queue is stored in `chrome.storage.local` on your device.
@@ -114,7 +114,7 @@ Zip the **contents** so `manifest.json` is at the zip root.
 
 **Include:** `manifest.json`, `selectors.js`, `hooks.js`, `format.js`, `content.js`, `hook.js`, `popup.html`, `popup.js`, `icons/icon16.png`, `icons/icon48.png`, `icons/icon128.png`.
 
-**Exclude:** `README.md`, `PRIVACY.md`, `STORE_LISTING.md`, `LICENSE`, `.gitignore`, `.git/`, `icons/README.md`.
+**Exclude:** `README.md`, `PRIVACY.md`, `STORE_LISTING.md`, `CLAUDE.md`, `BACKLOG.md`, `LICENSE`, `.gitignore`, `.git/`, `icons/README.md`.
 
 PowerShell, from the repo folder:
 

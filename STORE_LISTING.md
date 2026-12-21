@@ -23,7 +23,7 @@ WHAT YOU GET
 • Post context: author, headline, time, link and engagement stats.
 • Optional batch queue: collect 5, 10 or 15 posts (with their filtered comments) and copy them in one paste.
 • Settings popup: minimum comment length, your own noise words, comment depth, Compact Markdown or Plain Text output, and optional prompt prefixes such as "Comment on the post" or "Reply to commenters".
-• A token estimate, so you can see the size of what you are about to paste.
+• A "tokens saved" figure, so you can see how much shorter the paste is than a raw copy.
 • Buttons are hidden on Promoted ads by default (you can change this).
 
 PRIVATE BY DESIGN
