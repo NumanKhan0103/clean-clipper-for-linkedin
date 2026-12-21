@@ -65,7 +65,7 @@
   /* ---------- Helpers ---------- */
   const clean = (s) => (s || "").replace(/\s+/g, " ").trim();
   const lines = (el) => (el?.innerText || "").split("\n").map(clean).filter(Boolean);
-  const BAR_RE = /^(copy content|copy \+ comments|no comments|reading comments|loading more|copied!|failed)/i;
+  const BAR_RE = /^(copy post|copy content|copy \+ comments|no comments|opening comments|loading comments|fetching link|copied|failed)/i;
   const cleanName = (s) =>
     clean(
       (s || "")
@@ -74,6 +74,17 @@
         .replace(/\s*(open to work|hiring)\s*$/i, "")
         .replace(/[•·+]\s*$/, "")
     );
+  // Cheap lookup: check textContent length first (no layout), regex second. Calling innerText on
+  // every div in the feed forces layout per element and can freeze the page.
+  const findByText = (root, re, max = 60) => {
+    let hit = null;
+    for (const e of root.querySelectorAll("div,p,span,button,a,li")) {
+      const t = e.textContent;
+      if (t.length > max || e.children.length > 3) continue;
+      if (re.test(t.trim())) hit = e; // keep the innermost / last match
+    }
+    return hit;
+  };
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
   const waitFor = async (fn, timeout = 5000, step = 150) => {
@@ -102,6 +113,7 @@
   // In the feed, comments render inside the post. On a single-post page they render in a
   // sibling section, so widen the search scope to the nearest ancestor that holds both.
   const commentScope = (post) => {
+    if (!/\/(feed\/update|posts)\//.test(location.pathname)) return post;
     const ref = document.querySelector(COMMENT_REF);
     if (!ref || post.contains(ref)) return post;
     let el = post.parentElement;
@@ -300,11 +312,48 @@
   };
 
   // LinkedIn renders "See 42 more comments" as a plain <div>/<p>, not a <button>.
-  const findLoadMore = (post) => {
-    const all = Array.from(commentScope(post).querySelectorAll("div,p,span,button,a")).filter((e) =>
-      /^(load|see|show|view)\s+(\d+\s+)?(more|previous)\s+comments$/i.test(clean(e.innerText))
+  const findLoadMore = (post) =>
+    findByText(commentScope(post), /^(load|see|show|view)\s+(\d+\s+)?(more|previous)\s+comments$/i, 40);
+
+  /* ---------- Post link ---------- */
+  const URN_RE = /urn:li:(?:activity|ugcPost|share):\d+/;
+  const linkFromDom = (post) => {
+    const a = Array.from(post.querySelectorAll("a[href]")).find(
+      (x) => /\/(feed\/update|posts)\//.test(x.href) && !x.closest(SEL.legacyComment)
     );
-    return all[all.length - 1]; // innermost match
+    if (a) return a.href.split("?")[0];
+    const m = URN_RE.exec(post.outerHTML);
+    if (m) return `https://www.linkedin.com/feed/update/${m[0]}/`;
+    if (/\/(feed\/update|posts)\//.test(location.pathname)) return location.href.split("?")[0];
+    return "";
+  };
+
+  // LinkedIn only exposes the post ID in the DOM for some posts. Otherwise use its own
+  // "Copy link to post" menu item; hook.js (page world) forwards the URL it writes to the clipboard.
+  const linkFromMenu = async (post) => {
+    const menu = post.querySelector(SEL.menu);
+    const btn = menu?.closest("button") || menu;
+    if (!btn) return "";
+    let got = "";
+    const onCopy = (e) => (got = e.detail || "");
+    document.addEventListener("claude-clipper-copy", onCopy);
+    try {
+      btn.click();
+      const item = await waitFor(() => findByText(document, /^copy link to post$/i, 30), 2000, 150);
+      if (!item) return "";
+      item.click();
+      await waitFor(() => got, 2000, 150);
+    } finally {
+      document.removeEventListener("claude-clipper-copy", onCopy);
+      if (btn.getAttribute("aria-expanded") === "true") btn.click(); // close menu if still open
+    }
+    return got;
+  };
+
+  const getPostLink = async (post) => {
+    if (post._link) return post._link;
+    post._link = linkFromDom(post) || (await linkFromMenu(post));
+    return post._link;
   };
 
   /* ---------- Markdown (readable for Claude, still compact) ---------- */
@@ -401,8 +450,8 @@
     try {
       if (getCommentItems(post).length === 0) {
         const cb = findCommentButton(post);
-        if (!cb) return flash(btn, "Open comments first", "hint", () => setBtn(btn, idleLabel(), "on"));
-        setBtn(btn, "Reading comments…", "off");
+        if (!cb) return flash(btn, "Open comments first ↓", "hint", () => setBtn(btn, idleLabel(), "on"));
+        setBtn(btn, "Opening comments…", "off");
         cb.click();
         opened = true;
         await waitFor(() => getCommentItems(post).length > 0, 5000);
@@ -412,7 +461,7 @@
         if (analyzeComments(post).loaded >= total) break;
         const more = findLoadMore(post);
         if (!more) break;
-        setBtn(btn, "Loading more…", "off");
+        setBtn(btn, "Loading comments…", "off");
         const before = getCommentItems(post).length;
         more.click();
         await waitFor(() => getCommentItems(post).length > before, 4000, 150);
@@ -422,7 +471,10 @@
         return flash(btn, "No comments loaded", "hint", () => setBtn(btn, idleLabel(), "on"));
       }
       const ok = await writeClipboard(await buildMarkdown(post, true));
-      flash(btn, ok ? "Copied!" : "Failed", ok ? "ok" : "hint", () => setBtn(btn, idleLabel(), "on"));
+      flash(btn, ok ? "Copied ✓" : "Failed", ok ? "ok" : "hint", () => setBtn(btn, idleLabel(), "on"));
+    } catch (err) {
+      console.warn("[claude-clipper]", err);
+      flash(btn, "Failed", "hint", () => setBtn(btn, idleLabel(), "on"));
     } finally {
       if (opened) findCommentButton(post)?.click(); // put the post back the way we found it
       btn._busy = false;
@@ -439,20 +491,25 @@
 
     bar = document.createElement("span");
     bar.className = "claude-clipper-bar";
-    bar.style.cssText = "display:inline-flex;align-items:center;margin-right:6px;flex:0 0 auto;";
+    bar.style.cssText = "display:inline-flex;align-items:center;margin:6px 6px 0 0;flex:0 0 auto;";
 
     const copyBtn = makeBtn();
-    setBtn(copyBtn, "Copy Content", "on");
+    setBtn(copyBtn, "Copy post", "on");
     copyBtn.addEventListener("click", async (e) => {
       e.preventDefault();
       e.stopPropagation();
-      setBtn(copyBtn, "Getting link…", "off");
-      const ok = await writeClipboard(await buildMarkdown(post, false));
-      flash(copyBtn, ok ? "Copied!" : "Failed", ok ? "ok" : "hint", () => setBtn(copyBtn, "Copy Content", "on"));
+      setBtn(copyBtn, "Fetching link…", "off");
+      let ok = false;
+      try {
+        ok = await writeClipboard(await buildMarkdown(post, false));
+      } catch (err) {
+        console.warn("[claude-clipper]", err);
+      }
+      flash(copyBtn, ok ? "Copied ✓" : "Failed", ok ? "ok" : "hint", () => setBtn(copyBtn, "Copy post", "on"));
     });
 
     const comBtn = makeBtn();
-    const idle = () => `Copy + Comments (${bar._n || 0})`;
+    const idle = () => `Copy post + ${bar._n || 0} comments`;
     comBtn.addEventListener("click", (e) => {
       e.preventDefault();
       e.stopPropagation();
@@ -473,7 +530,7 @@
     if (n === bar._n) return;
     bar._n = n;
     bar._comBtn.disabled = n === 0;
-    setBtn(bar._comBtn, n > 0 ? `Copy + Comments (${n})` : "No Comments", n > 0 ? "on" : "off");
+    setBtn(bar._comBtn, n > 0 ? `Copy post + ${n} comment${n === 1 ? "" : "s"}` : "No comments yet", n > 0 ? "on" : "off");
   };
 
   const scan = () => {
