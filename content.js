@@ -118,15 +118,18 @@
 
   const getActor = (post) => {
     const menu = post.querySelector(SEL.menu);
+    const labelName = cleanName((menu?.getAttribute("aria-label") || "").match(/\bpost by\s+(.+)$/i)?.[1] || "");
     let header = null;
     for (let el = menu?.parentElement; el && el !== post; el = el.parentElement) {
-      if (Array.from(el.querySelectorAll(SEL.actorLink)).some((a) => clean(a.innerText))) {
+      const hasLink = Array.from(el.querySelectorAll(SEL.actorLink)).some((a) => clean(a.innerText));
+      // Keep climbing past rows like "Followed by X" until the author's own name is inside.
+      if (hasLink && (!labelName || (el.innerText || "").includes(labelName))) {
         header = el;
         break;
       }
     }
     header = header || post.querySelector(".update-components-actor") || menu?.parentElement || post;
-    const hLines = lines(header).filter((l) => !BAR_RE.test(l)).slice(0, 12);
+    const hLines = lines(header).filter((l) => !BAR_RE.test(l) && !/^feed post$/i.test(l)).slice(0, 12);
 
     let author = (menu?.getAttribute("aria-label") || "").match(/\bpost by\s+(.+)$/i)?.[1] || "";
     if (!author) {
@@ -146,7 +149,7 @@
           !l.startsWith(author) &&
           !DEGREE_RE.test(l) &&
           !TIME_RE.test(l) &&
-          !/^(follow|followed by|connect|\+|•|promoted|visible to anyone|contact us|premium)/i.test(l) &&
+          !/^(feed post|follow|followed by|connect|\+|•|promoted|visible to anyone|contact us|premium)/i.test(l) &&
           l.length > 3
       ) || "";
 
