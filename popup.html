@@ -111,6 +111,8 @@
     /* Toast floats over the content so it never takes layout space. */
     #status { position: absolute; left: 14px; right: 14px; bottom: 52px; padding: 5px 10px; border-radius: 8px; background: var(--text); color: var(--bg); font-size: 11.5px; font-weight: 600; text-align: center; pointer-events: none; opacity: 0; transition: opacity .15s; }
     #status.show { opacity: .95; }
+    #status.action { pointer-events: auto; }
+    #status button { margin-left: 6px; padding: 1px 10px; border: 0; border-radius: 10px; background: var(--accent); color: #fff; font: inherit; font-weight: 700; cursor: pointer; }
   </style>
 </head>
 <body>
@@ -232,7 +234,7 @@
     <div id="status" role="status"></div>
   </main>
 
-  <script src="hooks.js"></script>
+  <script src="prompts.js"></script>
   <script src="format.js"></script>
   <script src="popup.js"></script>
 </body>

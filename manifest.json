@@ -20,13 +20,13 @@
   "content_scripts": [
     {
       "matches": ["https://www.linkedin.com/*"],
-      "js": ["hook.js"],
+      "js": ["link-capture.js"],
       "world": "MAIN",
       "run_at": "document_start"
     },
     {
       "matches": ["https://www.linkedin.com/*"],
-      "js": ["selectors.js", "hooks.js", "format.js", "content.js"],
+      "js": ["selectors.js", "prompts.js", "format.js", "content.js"],
       "run_at": "document_idle"
     }
   ]

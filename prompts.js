@@ -1,5 +1,5 @@
 /*
- * HOOKS — prompt packs and the default noise-word list.
+ * PROMPTS — prompt packs and the default noise-word list.
  * Edit freely; the popup and content script both read this file.
  *
  * Prompt packs are pasted before the post(s). The FIRST entry is the default. There is no "none":
@@ -7,7 +7,7 @@
  * Texts say "post(s)" because the same pack is used for one post or a whole batch.
  *   label = dropdown text, hint = tooltip, text = what gets pasted.
  */
-globalThis.CLIPPER_HOOKS = {
+globalThis.CLIPPER_PROMPTS = {
   prefixes: [
     {
       id: "comments",

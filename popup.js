@@ -6,7 +6,7 @@
  */
 (() => {
   "use strict";
-  const HOOKS = globalThis.CLIPPER_HOOKS;
+  const PROMPTS = globalThis.CLIPPER_PROMPTS;
   const FMT = globalThis.ClipperFormat;
   const $ = (id) => document.getElementById(id);
 
@@ -15,11 +15,24 @@
   let statusTimer = 0;
 
   // Toast (floats over the layout, so it never shifts anything).
-  const say = (msg) => {
-    $("status").textContent = msg;
-    $("status").classList.add("show");
+  // Optional action button (for example "Undo"); toasts with an action stay up longer.
+  const say = (msg, actionLabel, onAction) => {
+    const el = $("status");
+    el.textContent = msg;
+    if (actionLabel) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.textContent = actionLabel;
+      b.addEventListener("click", () => {
+        el.classList.remove("show", "action");
+        onAction();
+      });
+      el.append(" ", b);
+    }
+    el.classList.toggle("action", !!actionLabel);
+    el.classList.add("show");
     clearTimeout(statusTimer);
-    statusTimer = setTimeout(() => $("status").classList.remove("show"), 1800);
+    statusTimer = setTimeout(() => el.classList.remove("show", "action"), actionLabel ? 7000 : 1800);
   };
 
   const tokens = (text) => FMT.estimateTokens(text);
@@ -49,17 +62,17 @@
     100: "Deep. For heated threads; slower, and many extra comments are usually filtered as noise."
   };
 
-  /* ---------- Prefix dropdown (built from hooks.js) ---------- */
+  /* ---------- Prefix dropdown (built from prompts.js) ---------- */
   // No "None" entry: every copy carries a prompt. "Custom" with empty text = no prompt.
   for (const [value, label, hint] of [
-    ...HOOKS.prefixes.map((p) => [p.id, p.label, p.hint]),
+    ...PROMPTS.prefixes.map((p) => [p.id, p.label, p.hint]),
     ["custom", "Custom 1-line prompt…", "Write your own instruction"]
   ]) {
     const o = new Option(label, value);
     o.title = hint;
     $("prefixMode").add(o);
   }
-  const VALID_PREFIX = [...HOOKS.prefixes.map((p) => p.id), "custom"];
+  const VALID_PREFIX = [...PROMPTS.prefixes.map((p) => p.id), "custom"];
 
   /* ---------- Settings: read / write ---------- */
   const setSeg = (seg, value) => {
@@ -69,7 +82,7 @@
   const fill = () => {
     prefs.maxQueue = FMT.clampQueue(prefs.maxQueue); // older 20/30 settings snap to 15
     $("minWords").value = prefs.minWords;
-    $("noiseWords").value = prefs.noiseWords == null ? HOOKS.defaultNoiseWords.join(", ") : prefs.noiseWords;
+    $("noiseWords").value = prefs.noiseWords == null ? PROMPTS.defaultNoiseWords.join(", ") : prefs.noiseWords;
     if (!VALID_PREFIX.includes(prefs.prefixMode)) prefs.prefixMode = FMT.DEFAULTS.prefixMode; // e.g. legacy "none"
     $("prefixMode").value = prefs.prefixMode;
     $("customPrefix").value = prefs.customPrefix;
@@ -85,17 +98,17 @@
     $("formatHelp").textContent = FORMAT_HELP[prefs.format] || "";
     $("depthHelp").textContent = DEPTH_HELP[prefs.commentTarget] || "";
     $("customPrefix").hidden = prefs.prefixMode !== "custom";
-    $("prefixMode").title = HOOKS.prefixes.find((p) => p.id === prefs.prefixMode)?.hint || "";
+    $("prefixMode").title = PROMPTS.prefixes.find((p) => p.id === prefs.prefixMode)?.hint || "";
     renderPreview();
   };
 
   const save = () => {
     const words = $("noiseWords").value;
-    const isDefault = FMT.parseWords(words).join(",") === HOOKS.defaultNoiseWords.join(",");
+    const isDefault = FMT.parseWords(words).join(",") === PROMPTS.defaultNoiseWords.join(",");
     prefs = {
       ...prefs,
       minWords: Math.max(1, parseInt($("minWords").value, 10) || FMT.DEFAULTS.minWords),
-      noiseWords: isDefault ? null : words, // null = follow hooks.js defaults
+      noiseWords: isDefault ? null : words, // null = follow prompts.js defaults
       prefixMode: $("prefixMode").value,
       customPrefix: $("customPrefix").value.trim(),
       batchEnabled: $("batchEnabled").checked,
@@ -127,7 +140,7 @@
   }
 
   $("resetNoise").addEventListener("click", () => {
-    $("noiseWords").value = HOOKS.defaultNoiseWords.join(", ");
+    $("noiseWords").value = PROMPTS.defaultNoiseWords.join(", ");
     save();
   });
 
@@ -156,7 +169,7 @@
   };
 
   const renderPreview = () => {
-    const text = FMT.render([SAMPLE], prefs, HOOKS);
+    const text = FMT.render([SAMPLE], prefs, PROMPTS);
     $("preview").textContent = text;
     $("previewTokens").textContent = ""; // Numan: no token cost shown, only savings
   };
@@ -177,7 +190,7 @@
     for (const d of queue) {
       if (!d.rawTokens) continue;
       raw += d.rawTokens;
-      mine += tokens(FMT.render([d], perItem, HOOKS));
+      mine += tokens(FMT.render([d], perItem, PROMPTS));
     }
     const savedTok = Math.max(0, raw - mine);
     $("queueTokens").textContent = savedTok ? `saved ~${FMT.fmtTokens(savedTok)} tokens` : "";
@@ -217,7 +230,7 @@
       if (d.withComments) chip(`${d.loaded}/${d.total} comments loaded · ${d.keptTotal ?? d.kept.length} kept`);
       else chip(d.total ? `post only · ${d.total} comment${d.total === 1 ? "" : "s"} not loaded` : "post only", !!d.total);
       if (!d.link) chip("no link", true).title = "LinkedIn didn't expose this post's link. Re-queue it from the feed to retry.";
-      if (d.rawTokens) { const s = d.rawTokens - tokens(FMT.render([d], perItem, HOOKS)); if (s > 0) chip(`saved ~${FMT.fmtTokens(s)}`).title = "Estimated tokens saved vs copying this post raw"; }
+      if (d.rawTokens) { const s = d.rawTokens - tokens(FMT.render([d], perItem, PROMPTS)); if (s > 0) chip(`saved ~${FMT.fmtTokens(s)}`).title = "Estimated tokens saved vs copying this post raw"; }
 
       if (d.link) {
         const a = document.createElement("a");
@@ -244,14 +257,24 @@
 
   $("copyAll").addEventListener("click", async () => {
     try {
-      const text = FMT.render(queue, prefs, HOOKS);
+      const text = FMT.render(queue, prefs, PROMPTS);
       await navigator.clipboard.writeText(text);
       say(`Copied ${queue.length} post${queue.length === 1 ? "" : "s"} ✓`);
     } catch {
       say("Copy failed");
     }
   });
-  $("clearQueue").addEventListener("click", () => chrome.storage.local.set({ queue: [] }));
+  // Numan: Clear keeps a copy in memory and shows an Undo toast for 7 seconds, so one click
+  // can't wipe a full queue for good by accident.
+  $("clearQueue").addEventListener("click", () => {
+    const backup = queue;
+    if (!backup.length) return;
+    chrome.storage.local.set({ queue: [] }, () =>
+      say(`Cleared ${backup.length} post${backup.length === 1 ? "" : "s"}.`, "Undo", () =>
+        chrome.storage.local.set({ queue: backup }, () => say("Restored ✓"))
+      )
+    );
+  });
 
   // Stay in sync with the content script (queue) and other popups/devices (prefs).
   chrome.storage.onChanged.addListener((changes, area) => {

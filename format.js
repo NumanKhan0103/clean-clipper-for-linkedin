@@ -8,9 +8,9 @@
 
   const DEFAULTS = {
     minWords: 5,
-    noiseWords: null, // null = use CLIPPER_HOOKS.defaultNoiseWords; otherwise a comma-separated string
+    noiseWords: null, // null = use CLIPPER_PROMPTS.defaultNoiseWords; otherwise a comma-separated string
     format: "markdown", // "markdown" | "plain"
-    prefixMode: "comments", // a hooks prefix id | "custom" (empty custom text = no prefix). No "none" option.
+    prefixMode: "comments", // a prompts prefix id | "custom" (empty custom text = no prefix). No "none" option.
     customPrefix: "",
     batchEnabled: false,
     maxQueue: 5, // how many posts the batch queue may hold (5 / 10 / 15)
@@ -34,9 +34,9 @@
       .map((w) => w.trim().toLowerCase())
       .filter(Boolean);
 
-  const prefixText = (prefs, hooks) => {
+  const prefixText = (prefs, prompts) => {
     if (prefs.prefixMode === "custom") return String(prefs.customPrefix || "").trim();
-    const list = hooks?.prefixes || [];
+    const list = prompts?.prefixes || [];
     // Unknown or legacy values (e.g. the removed "none") fall back to the first pack, the default.
     const p = list.find((x) => x.id === prefs.prefixMode) || list[0];
     return p ? p.text : "";
@@ -80,14 +80,14 @@
   };
 
   // items: array of captured post data. Returns the final clipboard text (prefix + post(s)).
-  const render = (items, prefs, hooks) => {
+  const render = (items, prefs, prompts) => {
     const plain = prefs.format === "plain";
     const sep = plain ? "\n\n=====\n\n" : "\n\n---\n\n";
     const body =
       items.length === 1
         ? renderOne(items[0], plain)
         : `${items.length} LinkedIn posts${sep}` + items.map((d) => renderOne(d, plain)).join(sep);
-    const pre = prefixText(prefs, hooks);
+    const pre = prefixText(prefs, prompts);
     return pre ? `${pre}\n\n${body}` : body;
   };
 

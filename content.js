@@ -1,6 +1,6 @@
 /*
  * content.js: runs on linkedin.com (isolated world). Load order is set in manifest.json:
- *   selectors.js -> hooks.js -> format.js -> content.js   (they share globals)
+ *   selectors.js -> prompts.js -> format.js -> content.js   (they share globals)
  *
  * Sections below:
  *   Preferences      chrome.storage.sync, defaults from format.js; noise regex rebuilt on change
@@ -15,9 +15,9 @@
   "use strict";
 
   const S =globalThis.CLIPPER_SELECTORS; // selectors.js
-  const HOOKS = globalThis.CLIPPER_HOOKS; // hooks.js
+  const PROMPTS = globalThis.CLIPPER_PROMPTS; // prompts.js
   const FMT = globalThis.ClipperFormat; // format.js
-  if (!S || !HOOKS || !FMT) return;
+  if (!S || !PROMPTS || !FMT) return;
 
   /* ---------- Config ---------- */
   const DEBOUNCE_MS = 250; // MutationObserver debounce so feed scrolling stays fast
@@ -45,7 +45,7 @@
     prefs.minWords = Math.max(1, parseInt(prefs.minWords, 10) || FMT.DEFAULTS.minWords);
     prefs.maxQueue = FMT.clampQueue(parseInt(prefs.maxQueue, 10) || FMT.DEFAULTS.maxQueue);
     prefs.commentTarget = Math.min(200, Math.max(10, parseInt(prefs.commentTarget, 10) || FMT.DEFAULTS.commentTarget));
-    noiseWords = prefs.noiseWords == null ? HOOKS.defaultNoiseWords.map((w) => w.toLowerCase()) : FMT.parseWords(prefs.noiseWords);
+    noiseWords = prefs.noiseWords == null ? PROMPTS.defaultNoiseWords.map((w) => w.toLowerCase()) : FMT.parseWords(prefs.noiseWords);
     const user = noiseWords.map((w) => esc(w).replace(/\s+/g, "\\s+"));
     noiseRe = new RegExp("\\b(?:" + [BASE_NOISE, ...user].join("|") + ")\\b", "giu");
     refreshUi();
@@ -406,7 +406,7 @@
   };
 
   // LinkedIn only exposes the post ID in the DOM for some posts. Otherwise use its own
-  // "Copy link to post" menu item; hook.js (page world) forwards the URL it writes to the clipboard.
+  // "Copy link to post" menu item; link-capture.js (page world) forwards the URL it writes to the clipboard.
   const linkFromMenu = async (post) => {
     const menu = post.querySelector(SEL.menu);
     const btn = menu?.closest("button") || menu;
@@ -470,10 +470,10 @@
     return d;
   };
 
-  const output = (items) => FMT.render(items, prefs, HOOKS);
+  const output = (items) => FMT.render(items, prefs, PROMPTS);
   // "Copied ✓ · ~1.2k tokens": lets you gauge how much context you're about to paste.
   const copiedLabel = (text, d) => {
-    const saved = d?.rawTokens ? Math.max(0, d.rawTokens - FMT.estimateTokens(FMT.render([d], { ...prefs, prefixMode: "custom", customPrefix: "" }, HOOKS))) : 0;
+    const saved = d?.rawTokens ? Math.max(0, d.rawTokens - FMT.estimateTokens(FMT.render([d], { ...prefs, prefixMode: "custom", customPrefix: "" }, PROMPTS))) : 0;
     // Numan: show only what was saved, never the cost.
     return saved ? `Copied ✓ · saved ~${FMT.fmtTokens(saved)} tokens` : "Copied ✓";
   };
