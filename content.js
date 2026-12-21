@@ -4,7 +4,9 @@
   /* ---------- Config ---------- */
   const MIN_WORDS = 5;
   const DEBOUNCE_MS = 250;
-  const MAX_LOAD_MORE = 5;
+  const MAX_LOAD_MORE = 2; // each click loads ~10-20 more comments
+  const MAX_KEPT = 25; // cap meaningful comments to keep the paste small
+  const MAX_COMMENT_CHARS = 300;
 
   // Filler words used to detect "nothing but praise" comments.
   const NOISE_RE = new RegExp(
@@ -282,56 +284,12 @@
     return parts.join(" · ");
   };
 
-  const findLoadMore = (post) =>
-    Array.from(post.querySelectorAll("button")).find(
-      (b) => /(load|see|show|view)\s+(\d+\s+)?(more|previous)\s+comments/i.test((b.innerText || "") + " " + (b.getAttribute("aria-label") || "")) &&
-        !/repl/i.test(b.innerText || "")
+  // LinkedIn renders "See 42 more comments" as a plain <div>/<p>, not a <button>.
+  const findLoadMore = (post) => {
+    const all = Array.from(post.querySelectorAll("div,p,span,button,a")).filter((e) =>
+      /^(load|see|show|view)\s+(\d+\s+)?(more|previous)\s+comments$/i.test(clean(e.innerText))
     );
-
-  /* ---------- Post link ---------- */
-  const URN_RE = /urn:li:(?:activity|ugcPost|share):\d+/;
-  const linkFromDom = (post) => {
-    const a = Array.from(post.querySelectorAll("a[href]")).find(
-      (x) => /\/(feed\/update|posts)\//.test(x.href) && !x.closest(SEL.legacyComment)
-    );
-    if (a) return a.href.split("?")[0];
-    const m = URN_RE.exec(post.outerHTML);
-    if (m) return `https://www.linkedin.com/feed/update/${m[0]}/`;
-    if (/\/(feed\/update|posts)\//.test(location.pathname)) return location.href.split("?")[0];
-    return "";
-  };
-
-  // LinkedIn only exposes the post ID in the DOM for some posts. Otherwise use its own
-  // "Copy link to post" menu item; hook.js (page world) forwards the URL it writes to the clipboard.
-  const linkFromMenu = async (post) => {
-    const menu = post.querySelector(SEL.menu);
-    const btn = menu?.closest("button") || menu;
-    if (!btn) return "";
-    let got = "";
-    const onCopy = (e) => (got = e.detail || "");
-    document.addEventListener("claude-clipper-copy", onCopy);
-    try {
-      btn.click();
-      const item = await waitFor(() => {
-        const all = Array.from(document.querySelectorAll("div,li,button,a,span")).filter((e) =>
-          /^copy link to post$/i.test(clean(e.innerText))
-        );
-        return all[all.length - 1];
-      }, 2000, 100);
-      if (!item) return "";
-      item.click();
-      await waitFor(() => got, 2000, 100);
-    } finally {
-      document.removeEventListener("claude-clipper-copy", onCopy);
-      if (btn.getAttribute("aria-expanded") === "true") btn.click(); // close menu if still open
-    }
-    return got;
-  };
-
-  const getPostLink = async (post) => {
-    if (post._link) return post._link;
-    post._link = linkFromDom(post) || (await linkFromMenu(post));
-    return post._link;
+    return all[all.length - 1]; // innermost match
   };
 
   /* ---------- Markdown (readable for Claude, still compact) ---------- */
@@ -366,10 +324,11 @@
 
     md += `\n## Meaningful comments (${kept.length})\n`;
     if (kept.length) {
-      kept.forEach((c, i) => {
+      kept.slice(0, MAX_KEPT).forEach((c, i) => {
         const m = [isAuthor(c) ? "post author" : "", c.degree, c.time].filter(Boolean).join(", ");
-        md += `${i + 1}. ${c.author}${m ? ` (${m})` : ""}: ${c.text}\n`;
+        md += `${i + 1}. ${c.author}${m ? ` (${m})` : ""}: ${c.text.length > MAX_COMMENT_CHARS ? c.text.slice(0, MAX_COMMENT_CHARS) + "…" : c.text}\n`;
       });
+      if (kept.length > MAX_KEPT) md += `(+${kept.length - MAX_KEPT} more omitted)\n`;
     } else md += `(none)\n`;
     return md.trim();
   };
@@ -439,8 +398,10 @@
         const more = findLoadMore(post);
         if (!more) break;
         setBtn(btn, "Loading more…", "off");
+        const before = getCommentItems(post).length;
         more.click();
-        await sleep(1200);
+        await waitFor(() => getCommentItems(post).length > before, 4000, 150);
+        await sleep(300);
       }
       if (getCommentItems(post).length === 0) {
         return flash(btn, "No comments loaded", "hint", () => setBtn(btn, idleLabel(), "on"));
