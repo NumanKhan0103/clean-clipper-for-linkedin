@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Clean Clipper settings</title>
+  <style>
+    :root {
+      --bg: #f4f6f8; --card: #fff; --text: #1b1f23; --muted: #667085; --line: #e3e7ec;
+      --accent: #0a66c2; --accent-soft: #e8f1fb; --danger: #b42318; --radius: 12px;
+      color-scheme: light dark; /* native scrollbars follow the theme (grey on dark) */
+    }
+    @media (prefers-color-scheme: dark) {
+      :root { --bg: #14171a; --card: #1e2227; --text: #e8eaed; --muted: #9aa4af; --line: #2c333a; --accent: #4c9be8; --accent-soft: #1d2f44; --danger: #f97066; }
+    }
+    * { box-sizing: border-box; }
+    ::-webkit-scrollbar { width: 10px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: var(--line); border-radius: 5px; border: 2px solid var(--bg); }
+    ::-webkit-scrollbar-thumb:hover { background: var(--muted); }
+
+    /* Fixed-height shell: the page itself never scrolls. The Queue list and the Settings pane
+       are the only scrollers, so there is at most one scrollbar on screen. */
+    /* Numan: "overflow: clip" (not "hidden") so the page can never be scrolled, even by code.
+       Before, clicking a toggle scrolled the whole popup up and it got stuck with no way back. */
+    html, body { margin: 0; overflow: clip; }
+    body { width: 380px; height: 600px; display: flex; flex-direction: column; background: var(--bg); color: var(--text); font: 13px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+
+    header { padding: 10px 16px 0; }
+    header h1 { margin: 0; font-size: 15px; font-weight: 700; }
+    header p { margin: 1px 0 0; color: var(--muted); font-size: 11.5px; }
+
+    nav { display: flex; gap: 4px; padding: 4px 16px 0; border-bottom: 1px solid var(--line); }
+    nav button { flex: 1; padding: 7px 0; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--muted); font: inherit; font-weight: 600; cursor: pointer; }
+    nav button[aria-selected="true"] { color: var(--accent); border-bottom-color: var(--accent); }
+    .badge { display: inline-block; min-width: 18px; padding: 0 6px; margin-left: 4px; border-radius: 9px; background: var(--accent); color: #fff; font-size: 11px; line-height: 18px; }
+
+    main { flex: 1; min-height: 0; padding: 8px 14px 10px; display: flex; flex-direction: column; position: relative; overflow: clip; }
+    section { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+    section[hidden] { display: none; }
+    #paneSettings { overflow-y: auto; padding-right: 4px; }
+
+    .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px; margin-bottom: 10px; flex: none; }
+    .card h2 { margin: 0 0 8px; font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+    .field { margin-top: 10px; }
+    .field:first-of-type { margin-top: 0; }
+    .field > label, .field > .label { display: block; font-weight: 600; margin-bottom: 4px; }
+    .help { margin: 4px 0 0; color: var(--muted); font-size: 11.5px; }
+
+    input[type=number], input[type=text], select, textarea {
+      width: 100%; padding: 6px 9px; font: inherit; color: var(--text); background: var(--bg);
+      border: 1px solid var(--line); border-radius: 8px;
+    }
+    input:focus, select:focus, textarea:focus, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+    textarea { resize: vertical; min-height: 56px; }
+    input[type=number] { width: 90px; }
+
+    .seg { display: flex; padding: 3px; background: var(--bg); border: 1px solid var(--line); border-radius: 9px; }
+    .seg button { flex: 1; padding: 5px 0; border: 0; border-radius: 6px; background: none; color: var(--muted); font: inherit; font-weight: 600; cursor: pointer; }
+    .seg button[aria-checked="true"] { background: var(--card); color: var(--accent); box-shadow: 0 1px 3px rgba(0,0,0,.18); }
+
+    /* Numan: the hidden checkbox now sits inside its own label, so focusing it only scrolls the
+       Settings list a little, never the whole popup. */
+    .toggle { display: flex; align-items: flex-start; gap: 10px; cursor: pointer; position: relative; }
+    .toggle input { position: absolute; left: 0; top: 0; width: 1px; height: 1px; margin: 0; opacity: 0; }
+    .toggle .track { flex: 0 0 34px; height: 20px; margin-top: 1px; border-radius: 10px; background: var(--line); position: relative; transition: background .15s; }
+    .toggle .track::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: transform .15s; }
+    .toggle input:checked + .track { background: var(--accent); }
+    .toggle input:checked + .track::after { transform: translateX(14px); }
+    .toggle input:focus-visible + .track { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .toggle b { display: block; }
+
+    pre { margin: 0; padding: 9px; max-height: 190px; overflow: auto; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; font: 11px/1.45 ui-monospace, Consolas, monospace; white-space: pre-wrap; word-break: break-word; }
+    details summary { cursor: pointer; font-weight: 600; }
+
+    .btn { padding: 6px 14px; border: 1px solid var(--accent); border-radius: 18px; background: none; color: var(--accent); font: inherit; font-weight: 600; cursor: pointer; }
+    .btn.primary { background: var(--accent); color: #fff; }
+    .btn.link { border-color: transparent; padding: 4px 0; font-weight: 500; }
+    .btn:disabled { opacity: .45; cursor: default; }
+
+    /* ---- Queue tab ---- */
+    #paneQueue .card { padding: 8px 12px; margin-bottom: 8px; }
+    .summary { display: flex; justify-content: space-between; align-items: baseline; }
+    .summary strong { font-size: 14px; }
+    .meter { height: 5px; border-radius: 3px; background: var(--line); overflow: hidden; margin: 5px 0 3px; }
+    .meter > i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .2s; }
+    .muted { color: var(--muted); font-size: 11.5px; }
+    .promptRow { flex: none; margin-bottom: 8px; }
+    .promptRow label { display: block; font-weight: 600; font-size: 11.5px; margin-bottom: 3px; }
+    #queueOff { flex: none; margin-bottom: 8px; padding: 6px 10px; border-radius: 8px; background: var(--accent-soft); font-size: 11.5px; }
+
+    #queueList { list-style: none; margin: 0 0 8px; padding: 0; flex: 1; min-height: 0; overflow-y: auto; }
+    #queueList li { display: flex; gap: 8px; padding: 6px 10px; margin-bottom: 6px; background: var(--card); border: 1px solid var(--line); border-radius: 10px; }
+    #queueList .info { flex: 1; min-width: 0; }
+    #queueList .name { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    #queueList .snip { color: var(--muted); font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .chips { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 3px; }
+    .chips a { color: var(--accent); font-size: 11px; font-weight: 600; text-decoration: none; margin-left: 2px; }
+    .chips a:hover { text-decoration: underline; }
+    .chip { padding: 1px 7px; border-radius: 9px; background: var(--accent-soft); color: var(--accent); font-size: 10.5px; font-weight: 600; }
+    .chip.warn { background: #fdecea; color: var(--danger); }
+    @media (prefers-color-scheme: dark) { .chip.warn { background: #3a1f1d; } }
+    .x { align-self: flex-start; border: 0; background: none; color: var(--muted); font-size: 16px; line-height: 1; cursor: pointer; padding: 2px 4px; }
+    .x:hover { color: var(--danger); }
+    .empty { flex: 1; display: flex; flex-direction: column; justify-content: center; text-align: center; padding: 0 12px; color: var(--muted); }
+    .empty b { display: block; color: var(--text); margin-bottom: 4px; }
+    .empty[hidden] { display: none; }
+
+    .actions { flex: none; display: flex; gap: 8px; }
+    .actions .primary { flex: 1; }
+
+    /* Toast floats over the content so it never takes layout space. */
+    #status { position: absolute; left: 14px; right: 14px; bottom: 52px; padding: 5px 10px; border-radius: 8px; background: var(--text); color: var(--bg); font-size: 11.5px; font-weight: 600; text-align: center; pointer-events: none; opacity: 0; transition: opacity .15s; }
+    #status.show { opacity: .95; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Clean Clipper for LinkedIn &amp; AI</h1>
+    <p>Runs locally · no data leaves your browser</p>
+  </header>
+
+  <nav role="tablist">
+    <button role="tab" id="tabQueue" aria-selected="true" data-tab="queue">Queue <span class="badge" id="tabBadge">0</span></button>
+    <button role="tab" id="tabSettings" aria-selected="false" data-tab="settings">Settings</button>
+  </nav>
+
+  <main>
+    <!-- ============ QUEUE ============ -->
+    <section id="paneQueue">
+      <div id="queueOff" hidden>The “+ Queue” button is off. Turn it on in <a href="#" id="goSettings">Settings → Batch queue</a>.</div>
+
+      <div class="card">
+        <div class="summary">
+          <strong id="queueCount">0 / 5 posts</strong>
+          <span class="muted" id="queueTokens">~0 tokens total</span>
+        </div>
+        <div class="meter"><i id="meter"></i></div>
+        <div class="muted" id="queueNote"></div>
+      </div>
+
+      <div class="promptRow">
+        <label for="prefixMode">Prompt pack <span class="muted">(pasted before your posts)</span></label>
+        <select id="prefixMode"></select>
+        <input id="customPrefix" type="text" maxlength="300" placeholder="One line for the AI (leave empty for no prompt)" hidden style="margin-top:5px">
+      </div>
+
+      <ul id="queueList"></ul>
+      <div class="empty" id="queueEmpty">
+        <b>Nothing queued yet</b>
+        Click “+ Queue” in the strip above any LinkedIn post. Posts are saved with their link and filtered comments, so they survive a feed refresh.
+      </div>
+
+      <div class="actions">
+        <button id="copyAll" class="btn primary" type="button" disabled>Copy all</button>
+        <button id="clearQueue" class="btn" type="button" disabled>Clear</button>
+      </div>
+    </section>
+
+    <!-- ============ SETTINGS ============ -->
+    <section id="paneSettings" hidden>
+      <div class="card">
+        <h2>Comments</h2>
+        <div class="field">
+          <label for="minWords">Minimum words to count as meaningful</label>
+          <input id="minWords" type="number" min="1" max="50">
+          <p class="help">Shorter comments are folded into one summary line (e.g. “congrats ×5”).</p>
+        </div>
+        <div class="field">
+          <span class="label" id="lblDepth">Comments to load per post</span>
+          <div class="seg" role="radiogroup" aria-labelledby="lblDepth" data-pref="commentTarget" data-number>
+            <button type="button" role="radio" data-v="30">~30</button>
+            <button type="button" role="radio" data-v="50">~50</button>
+            <button type="button" role="radio" data-v="100">~100</button>
+          </div>
+          <p class="help" id="depthHelp"></p>
+        </div>
+        <div class="field">
+          <label for="noiseWords">Noise words (comma-separated)</label>
+          <textarea id="noiseWords" spellcheck="false"></textarea>
+          <p class="help">Praise-only comments containing these are bucketed, not pasted.
+            <button id="resetNoise" class="btn link" type="button">Reset to defaults</button></p>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Output</h2>
+        <div class="field">
+          <span class="label" id="lblFormat">Format</span>
+          <div class="seg" role="radiogroup" aria-labelledby="lblFormat" data-pref="format">
+            <button type="button" role="radio" data-v="markdown">Compact Markdown</button>
+            <button type="button" role="radio" data-v="plain">Plain Text</button>
+          </div>
+          <p class="help" id="formatHelp"></p>
+        </div>
+        <p class="help">The prompt pack (what the AI is asked to do) is chosen on the <a href="#" id="goQueue">Queue tab</a> and also applies to the Copy buttons on posts.</p>
+        <details style="margin-top:10px">
+          <summary>Preview of what gets copied <span class="muted" id="previewTokens"></span></summary>
+          <pre id="preview" style="margin-top:8px"></pre>
+        </details>
+        <details style="margin-top:8px">
+          <summary>What are tokens?</summary>
+          <p class="help" style="margin-top:6px">Tokens are the chunks of text an AI reads and bills by, roughly <b>¾ of a word</b> (about 4 characters). The numbers in this extension are <b>estimates of what you paste</b> (your prompt pack + posts + comments): <b>~1,000 tokens ≈ 750 words</b>. The AI's answer then uses extra tokens on top, usually a few hundred for a couple of comments, so “~179 tokens” means about 179 going in, not the total for the whole exchange. “Saved” compares the filtered paste with a plain select-all copy of the same post and its loaded comments; it is not compared with screenshots, whose cost depends on the AI model and image size. Most chats hold 100k+ tokens, so a few thousand is small, but very long pastes can make the AI lose focus.</p>
+        </details>
+      </div>
+
+      <div class="card">
+        <h2>Batch queue</h2>
+        <label class="toggle">
+          <input id="batchEnabled" type="checkbox"><span class="track"></span>
+          <span><b>Show “+ Queue” on posts</b><span class="help">Adds a third button so you can collect posts while scrolling.</span></span>
+        </label>
+        <label class="toggle" style="margin-top:10px">
+          <input id="queueWithComments" type="checkbox"><span class="track"></span>
+          <span><b>Include filtered comments when queuing</b><span class="help">Opens the thread, loads comments and folds noise into one line, so queued posts never say “not loaded”. The thread stays open on the page. Slightly slower.</span></span>
+        </label>
+        <label class="toggle" style="margin-top:10px">
+          <input id="hidePromoted" type="checkbox"><span class="track"></span>
+          <span><b>Hide buttons on Promoted ads</b><span class="help">Skips posts labelled “Promoted” so ads don't get clipper buttons.</span></span>
+        </label>
+        <div class="field">
+          <span class="label" id="lblMax">Queue capacity</span>
+          <div class="seg" role="radiogroup" aria-labelledby="lblMax" data-pref="maxQueue" data-number>
+            <button type="button" role="radio" data-v="5">5</button>
+            <button type="button" role="radio" data-v="10">10</button>
+            <button type="button" role="radio" data-v="15">15</button>
+          </div>
+          <p class="help">Queued posts are stored locally, so a feed refresh won't lose them. Bigger queues mean bigger pastes: watch the token estimate.</p>
+        </div>
+      </div>
+    </section>
+
+    <div id="status" role="status"></div>
+  </main>
+
+  <script src="hooks.js"></script>
+  <script src="format.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>
