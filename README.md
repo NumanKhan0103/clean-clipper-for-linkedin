@@ -127,4 +127,4 @@ Before uploading: replace the placeholder icons, confirm `version` in `manifest.
 
 ## License
 
-MIT. Add a `LICENSE` file with the MIT text and your name/year before publishing (`Copyright (c) <year> <your name>`).
+MIT. See [LICENSE](LICENSE).

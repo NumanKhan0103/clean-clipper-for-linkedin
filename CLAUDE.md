@@ -24,7 +24,7 @@ Manifest V3 Chrome extension that extracts LinkedIn posts and compresses comment
 - Tested live: single post copy, `Copy post + 9` (loaded 5, folded 2), `+ Queue` (opened & loaded 24/30), duplicate rejection, link menu fallback (6/6), popup light/dark.
 - Tested live: Focus filter (badge, highlight, dim, collapse), ad button suppression, Markdown output, queue limit 10.
 - Unconfirmed/needs testing: queue of 15, "no link" after retry fix, real-browser popup polish.
-- Release blockers: `LICENSE` (MIT), screenshots + README GIF, final version decision, public `PRIVACY.md` URL, GitHub push + repo topics/description, Chrome Web Store submission.
+- Release blockers: screenshots + README GIF, final version decision, public `PRIVACY.md` URL, GitHub push + repo topics/description, Chrome Web Store submission.
 
 ## Known Limits
 - LinkedIn's comment button does not auto-close threads.
