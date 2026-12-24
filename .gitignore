@@ -19,3 +19,6 @@ fixtures/
 .claude/
 *.pem
 *.crx
+
+# Numan: personal planning notes, never publish
+claude-skills-linkedin_next.md
