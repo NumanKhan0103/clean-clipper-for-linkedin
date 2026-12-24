@@ -84,7 +84,7 @@ globalThis.CLIPPER_SELECTORS = {
     // Matches raw and URL-encoded (%3A) URNs; normalise with .replace(/%3A/gi, ":").
     postUrn: /urn(?::|%3A)li(?::|%3A)(?:activity|ugcPost|share)(?::|%3A)\d+/i,
     // Header lines that are NOT the author's headline: "X likes this", "X commented on this", ads.
-    socialProof: /\b(likes?|loves?|celebrates?|supports?|reacted\s+to|commented\s+on|replied\s+to|reposted|shared)\s+this(\s+post)?\s*$|\bfinds?\s+this\s+\w+\s*$|^(promoted|sponsored)\b|^\d[\d,.]*\s*(k\s*)?(others?|reactions?|comments?|reposts?)\b|\band\s+\d+\s+others?\b/i,
+    socialProof: /\b(likes?|loves?|celebrates?|supports?|reacted\s+to|commented\s+on|replied\s+to|reposted|shared)\s+this(\s+post)?\s*$|\bfinds?\s+this\s+\w+\s*$|^(promoted|sponsored)\b|^\d[\d,.]*\s*(k\s*)?(others?|reactions?|comments?|reposts?)\b|\band\s+\d+\s+others?\b|\bcommented\s*$|\bfollows?\s+this\s+page\s*$/i,
     // Exact label, or the label with a short suffix (e.g. "Promoted by X").
     promoted: /^(promoted|sponsored)(\s+by\b.{0,40})?$/i
   }
