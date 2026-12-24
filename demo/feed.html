@@ -1,0 +1,42 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Demo feed (made-up posts)</title>
+<style>
+  body{margin:0;background:#f3f2ee;font:14px/1.45 system-ui,"Segoe UI",sans-serif;color:#1f2328}
+  header{background:#fff;border-bottom:1px solid #ddd;padding:14px 24px;font-size:20px;font-weight:700}
+  header small{font-weight:400;color:#666;font-size:13px;margin-left:12px}
+  main{width:620px;margin:18px auto;transform-origin:top center;zoom:1.2}
+  [role=listitem]{background:#fff;border:1px solid #ddd;border-radius:10px;margin-bottom:12px;padding:0 0 4px;overflow:hidden}
+  .head{display:flex;gap:10px;padding:10px 14px}
+  .av{width:44px;height:44px;border-radius:50%;background:#0f766e;color:#fff;display:grid;place-items:center;font-weight:700}
+  .head a{color:inherit;text-decoration:none;font-weight:600}
+  .sub{color:#666;font-size:12px}
+  .head button{margin-left:auto;border:0;background:none;font-size:18px;align-self:start}
+  [data-testid=expandable-text-box]{padding:0 14px 10px;white-space:pre-line}
+  .foot{border-top:1px solid #eee;padding:6px 14px;display:flex;gap:18px}
+  .foot button{border:0;background:none;color:#555;font:inherit}
+</style>
+<header>Demo feed <small>Made-up people and posts, for screenshots</small></header>
+<main id="feed"></main>
+<script>
+  const posts = [
+    ["Maya Okafor", "Platform Engineer at Northwind", "We moved 40 services to Kubernetes.\nThree things we would do differently:\n• Set resource limits on day one\n• Migrate the boring services first\n• Write the rollback plan before the rollout", 34, 212],
+    ["Tom Larsen", "Owner at Larsen Bakery", "Our winter menu is here. Cinnamon buns are back, and the queue is already around the corner.", 6, 58],
+    ["Daniel Reyes", "ML Engineer, LLM evaluation", "Our LLM evaluation set started with 25 real support tickets.\nIt caught more problems than any public benchmark.", 18, 97]
+  ];
+  document.getElementById("feed").innerHTML = posts.map(([n, h, t, c, r], i) => `
+    <div role="listitem" componentkey="update-card-${i}">
+      <div class="head"><div class="av">${n.split(" ").map((w) => w[0]).join("")}</div>
+        <div><a href="https://www.linkedin.com/in/demo-${i}">${n}</a><div class="sub">${h}</div><div class="sub">${i + 2}h</div></div>
+        <button aria-label="Open control menu for post by ${n}">···</button></div>
+      <div data-testid="expandable-text-box">${t}</div>
+      <div class="foot"><button aria-label="Reaction button state: no reaction">👍 ${r}</button>
+        <span>💬 <button aria-label="Comment">${c}</button></span><button aria-label="Repost">↻ 4</button></div>
+    </div>`).join("");
+</script>
+<script src="stub.js"></script>
+<script src="../selectors.js"></script>
+<script src="../prompts.js"></script>
+<script src="../focus-presets.js"></script>
+<script src="../format.js"></script>
+<script src="../content.js"></script>

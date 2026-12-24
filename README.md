@@ -115,7 +115,7 @@ Zip the **contents** so `manifest.json` is at the zip root.
 
 **Include:** `manifest.json`, `selectors.js`, `prompts.js`, `focus-presets.js`, `format.js`, `content.js`, `link-capture.js`, `popup.html`, `popup.js`, `icons/icon16.png`, `icons/icon48.png`, `icons/icon128.png`.
 
-**Exclude:** `README.md`, `PRIVACY.md`, `STORE_LISTING.md`, `CLAUDE.md`, `BACKLOG.md`, `LICENSE`, `.gitignore`, `.git/`, `icons/README.md`.
+**Exclude:** `README.md`, `PRIVACY.md`, `STORE_LISTING.md`, `CLAUDE.md`, `BACKLOG.md`, `LICENSE`, `.gitignore`, `.git/`, `icons/README.md`, `demo/`, `store-assets/`.
 
 PowerShell, from the repo folder:
 
@@ -124,6 +124,15 @@ Compress-Archive -Force -DestinationPath clean-clipper.zip -Path manifest.json,s
 ```
 
 Before uploading: replace the placeholder icons, confirm `version` in `manifest.json`, and host `PRIVACY.md` at a public URL (the GitHub file link works).
+
+## Screenshots
+
+Taken on a demo page with made-up people and posts ([demo/feed.html](demo/feed.html)).
+
+![Buttons and Focus filter on posts](store-assets/1-feed-buttons-focus.png)
+![Off-target posts collapsed](store-assets/2-focus-collapse.png)
+![Queue in the popup](store-assets/3-popup-queue.png)
+![Settings in the popup](store-assets/4-popup-settings.png)
 
 ## License
 
