@@ -311,9 +311,12 @@
     const degree = (joined.match(DEGREE_RE) || [])[1] || "";
     const time = ((joined.match(TIME_RE) || [])[1] || "").replace(/\s+/g, "");
 
+    // Numan: company pages have no headline, so never fall back to a line of the post itself.
+    const bodyLines = new Set(splitBoxes(post).body.flatMap(lines));
     const headline =
       hLines.find(
         (l) =>
+          !bodyLines.has(l) &&
           l !== author &&
           !l.startsWith(author) &&
           !DEGREE_RE.test(l) &&
