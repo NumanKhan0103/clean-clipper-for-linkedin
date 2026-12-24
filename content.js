@@ -261,13 +261,26 @@
     return { body: inside.slice(0, 1), comments: boxes.filter((e) => e !== inside[0]), scope };
   };
 
+  // Numan: keep the post's line breaks (bullets, paragraphs); squeeze() would flatten them.
+  const squeezeBlock = (s) =>
+    (s || "")
+      .split("\n")
+      .map(clean)
+      .join("\n")
+      .replace(/\n{3,}/g, "\n\n")
+      .replace(/\bhashtag\s*(?=#)/gi, "")
+      .trim()
+      .replace(/[…\.]{1,3}\s*(see more|more)$/i, "")
+      .replace(/\s*(see more|…\s*more)$/i, "")
+      .trim();
+
   const getPostText = (post) => {
     let best = "";
     for (const el of splitBoxes(post).body) {
-      const t = clean(el.innerText);
+      const t = squeezeBlock(el.innerText);
       if (t.length > best.length) best = t;
     }
-    return squeeze(best);
+    return best;
   };
 
   const getActor = (post) => {
