@@ -115,7 +115,7 @@ Zip the **contents** so `manifest.json` is at the zip root.
 
 **Include:** `manifest.json`, `selectors.js`, `prompts.js`, `focus-presets.js`, `format.js`, `content.js`, `link-capture.js`, `popup.html`, `popup.js`, `icons/icon16.png`, `icons/icon48.png`, `icons/icon128.png`.
 
-**Exclude:** `README.md`, `PRIVACY.md`, `STORE_LISTING.md`, `CLAUDE.md`, `BACKLOG.md`, `LICENSE`, `.gitignore`, `.git/`, `icons/README.md`, `demo/`, `store-assets/`.
+**Exclude:** `README.md`, `PRIVACY.md`, `STORE_LISTING.md`, `CLAUDE.md`, `LICENSE`, `.gitignore`, `.git/`, `icons/README.md`, `demo/`, `store-assets/`.
 
 PowerShell, from the repo folder:
 
